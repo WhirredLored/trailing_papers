@@ -58,6 +58,8 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
   let signatureBId: string
   let auditAId: string
   let auditBId: string
+  let changeOrderAId: string
+  let changeOrderBId: string
   const EMAIL_A = `test-isolation-a-${Date.now()}@papertrail.test`
   const EMAIL_B = `test-isolation-b-${Date.now()}@papertrail.test`
   const PASSWORD = 'Test1234!'
@@ -266,16 +268,42 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
         .single()
       expect(auditErr, `${label} audit_event insert: ${auditErr?.message}`).toBeNull()
 
+      // C12. Inserted directly as a draft: RLS is under test here, not the
+      // create_change_order() path (lib/change-order-db.test.ts covers that).
+      const { data: co, error: coErr } = await admin
+        .from('change_order')
+        .insert({
+          company_id: companyId,
+          project_id: pj!.id,
+          estimate_id: est!.id,
+          number: 1,
+          title: `Isolation ${label} change`,
+          created_by: userId,
+        })
+        .select('id')
+        .single()
+      expect(coErr, `${label} change_order insert: ${coErr?.message}`).toBeNull()
+      const { error: colErr } = await admin.from('change_order_line').insert({
+        change_order_id: co!.id,
+        company_id: companyId,
+        description: `Isolation ${label} credit`,
+        quantity: 1,
+        unit_price_cents: -500,
+      })
+      expect(colErr, `${label} change_order_line insert: ${colErr?.message}`).toBeNull()
+
       if (label === 'A') {
         documentAId = doc!.id
         shareLinkAId = link!.id
         signatureAId = sig!.id
         auditAId = audit!.id
+        changeOrderAId = co!.id
       } else {
         documentBId = doc!.id
         shareLinkBId = link!.id
         signatureBId = sig!.id
         auditBId = audit!.id
+        changeOrderBId = co!.id
       }
     }
 
@@ -303,6 +331,10 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
     // plain DELETE; purge_share_link tears down the access log with the link,
     // and purge_document must run after it since share_link references
     // document on delete restrict.
+    // C12: change orders reference estimate on delete restrict.
+    for (const coId of [changeOrderAId, changeOrderBId]) {
+      if (coId) await admin.rpc('purge_change_order', { p_id: coId })
+    }
     // C11: signatures and audit events reference share_link and document
     // `on delete restrict`, and both refuse a plain DELETE — purge them first.
     for (const documentId of [documentAId, documentBId]) {
@@ -697,6 +729,54 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
 
     it('user B cannot read company A audit events', async () => {
       const { data, error } = await clientB.from('audit_event').select('*').eq('id', auditAId)
+      expect(error).toBeNull()
+      expect(data).toHaveLength(0)
+    })
+  })
+  // ─── C12: change_order and change_order_line ──────────────────────────────
+  describe('change_order table — cross-tenant isolation', () => {
+    it('user A can read company A change orders', async () => {
+      const { data, error } = await clientA.from('change_order').select('*').eq('id', changeOrderAId)
+      expect(error).toBeNull()
+      expect(data).toHaveLength(1)
+      expect(data![0]!.company_id).toBe(companyAId)
+    })
+
+    it('user A cannot read company B change orders', async () => {
+      const { data, error } = await clientA.from('change_order').select('*').eq('id', changeOrderBId)
+      expect(error).toBeNull()
+      expect(data).toHaveLength(0)
+    })
+
+    it('user B cannot read company A change orders', async () => {
+      const { data, error } = await clientB.from('change_order').select('*').eq('id', changeOrderAId)
+      expect(error).toBeNull()
+      expect(data).toHaveLength(0)
+    })
+
+    it('an authenticated user cannot write change orders directly, even for their own company', async () => {
+      const { error } = await clientA.from('change_order').update({ title: 'Forged' }).eq('id', changeOrderAId)
+      const { data } = await clientA.from('change_order').select('title').eq('id', changeOrderAId).single()
+      expect(error !== null || data!.title !== 'Forged').toBe(true)
+      expect(data!.title).not.toBe('Forged')
+    })
+  })
+
+  describe('change_order_line table — cross-tenant isolation', () => {
+    it('user A can read company A change order lines', async () => {
+      const { data, error } = await clientA.from('change_order_line').select('*').eq('change_order_id', changeOrderAId)
+      expect(error).toBeNull()
+      expect(data?.length).toBeGreaterThan(0)
+    })
+
+    it('user A cannot read company B change order lines', async () => {
+      const { data, error } = await clientA.from('change_order_line').select('*').eq('change_order_id', changeOrderBId)
+      expect(error).toBeNull()
+      expect(data).toHaveLength(0)
+    })
+
+    it('user B cannot read company A change order lines', async () => {
+      const { data, error } = await clientB.from('change_order_line').select('*').eq('change_order_id', changeOrderAId)
       expect(error).toBeNull()
       expect(data).toHaveLength(0)
     })

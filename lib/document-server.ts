@@ -172,7 +172,7 @@ export async function loadCompanyLogo(
   return { bytes: new Uint8Array(await data.arrayBuffer()), format }
 }
 
-function buildLetterhead(company: Tables<'company'>, logo: DocumentLogo | null): Letterhead {
+export function buildLetterhead(company: Tables<'company'>, logo: DocumentLogo | null): Letterhead {
   const cityLine = [company.city, company.state].filter(Boolean).join(', ')
   const cityZip = [cityLine, company.zip].filter(Boolean).join(' ').trim()
 
@@ -283,6 +283,35 @@ export function buildEstimateDocumentModel(input: EstimateDocumentInput): Docume
     totals.push({ label: 'Balance on completion', amountCents: estimate.balance_due_cents })
   }
 
+  const { client: clientBlock, property: propertyBlock } = buildPartyBlocks(client, property)
+
+  return {
+    kind: 'estimate',
+    numberText: input.numberText,
+    documentTitle: 'Estimate',
+    projectTitle: (estimate.title ?? '').trim() || input.projectTitle,
+    // Non-null by the estimate_issued_has_timestamp constraint once issued; the
+    // fallback keeps a preview of a draft renderable rather than crashing.
+    issuedAtISO: estimate.issued_at ?? estimate.created_at,
+    expiresAtISO: estimate.expires_at,
+    letterhead: buildLetterhead(company, input.logo),
+    client: clientBlock,
+    property: propertyBlock,
+    detailLevel: estimate.detail_level,
+    lines: lineRows,
+    groups,
+    totals,
+    terms: (estimate.terms ?? '').trim() || null,
+    notesToClient: (estimate.notes_to_client ?? '').trim() || null,
+    showSignatureBlock: true,
+  }
+}
+
+/** Client and property blocks, shared by every document kind that has them. */
+export function buildPartyBlocks(
+  client: Tables<'client'> | null,
+  property: Tables<'property'> | null,
+): { client: { heading: string; lines: string[] }; property: { heading: string; lines: string[] } } {
   const clientLines: string[] = []
   if (client) {
     clientLines.push(client.name)
@@ -310,24 +339,8 @@ export function buildEstimateDocumentModel(input: EstimateDocumentInput): Docume
   }
 
   return {
-    kind: 'estimate',
-    numberText: input.numberText,
-    documentTitle: 'Estimate',
-    projectTitle: (estimate.title ?? '').trim() || input.projectTitle,
-    // Non-null by the estimate_issued_has_timestamp constraint once issued; the
-    // fallback keeps a preview of a draft renderable rather than crashing.
-    issuedAtISO: estimate.issued_at ?? estimate.created_at,
-    expiresAtISO: estimate.expires_at,
-    letterhead: buildLetterhead(company, input.logo),
     client: { heading: 'Client', lines: clientLines.length > 0 ? clientLines : ['—'] },
     property: { heading: 'Property', lines: propertyLines.length > 0 ? propertyLines : ['—'] },
-    detailLevel: estimate.detail_level,
-    lines: lineRows,
-    groups,
-    totals,
-    terms: (estimate.terms ?? '').trim() || null,
-    notesToClient: (estimate.notes_to_client ?? '').trim() || null,
-    showSignatureBlock: true,
   }
 }
 

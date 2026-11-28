@@ -98,14 +98,14 @@ answer matters (a hash check) must pass a `cacheNonce` — `loadVerifiedDocument
 
 ## Outstanding
 
-All fifteen migrations are applied to the `Trailing_papers` project (ref `ocghrrsotgprgrbvgyel`),
+All sixteen migrations are applied to the `Trailing_papers` project (ref `ocghrrsotgprgrbvgyel`),
 and all three storage buckets exist: `documents` private, 25 MB, `application/pdf` only;
-`signatures` private, 1 MB, `image/png` only. The Supabase CLI now asks for confirmation before
+`signatures` private, 1 MB, `image/png` only; `change-order-photos` private, 10 MB, JPEG/PNG/WebP. The Supabase CLI now asks for confirmation before
 `db push --remote` to this project; from an agent that means asking the user, then `--yes`.
 
 **The M1 tenancy gate is green.** With `SUPABASE_SERVICE_ROLE_KEY` set on the cloud environment,
-the live suites collect and pass: `test:isolation` 43, `test:estimates` 20, `test:documents` 12,
-`test:signatures` 19, and a full run is `17 passed (17)` files / 358 tests. A container without
+the live suites collect and pass: `test:isolation` 50, `test:estimates` 20, `test:documents` 12,
+`test:signatures` 19, `test:change-orders` 15, and a full run is `19 passed (19)` files / 393 tests. A container without
 that key reports the live suites as failed _files_ — that is the credentials guard, not a
 regression, and the file count is the tell.
 
@@ -119,7 +119,8 @@ two consecutive runs that left the project bit-for-bit identical. Both storage b
 If you add a suite that writes `document` rows, tear them down through `purge_document` —
 a plain delete is refused, and the row will pin its company forever. The same holds for C11's
 evidence tables: `purge_signatures(document_id)` and `purge_company_audit(company_id)` must run
-before share links and documents can go. Never sign the demo tenant's real estimates to test —
+before share links and documents can go, and C12's `purge_change_order(id)` must run before
+any of those (a change order references its document, its signature and its estimate). Never sign the demo tenant's real estimates to test —
 a signature cannot be deleted outside those purge paths; seed a throwaway tenant instead.
 
 **C09 has been driven in a browser** and Storage is exercised in both directions: a logo
@@ -137,6 +138,8 @@ What remains:
 - **C11 email has never been sent.** `EMAIL_API_KEY` / `EMAIL_FROM_ADDRESS` (Resend) are empty
   locally, so every signature records `email.not_configured`. The M3 gate needs a real key, a
   verified sender domain, and a real phone signing a real estimate.
+- **C12's 30-second fast capture was timed by automation, not a person.** Time it on a real phone.
+  Phases/time entries (C15/C16) must call `acknowledgeWorkGate()` when unsigned change orders exist.
 - **C11's certificate page has not been looked at**, only its decoded text checked — open a signed
   copy and inspect the last page.
 

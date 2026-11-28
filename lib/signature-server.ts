@@ -190,6 +190,28 @@ export async function loadSigningState(
     return { availability: 'signed', reason: null, document, clientSignature, contractorSignature }
   }
 
+  if (document.kind === 'change_order') {
+    // C12: same flow; record_signature() moves it issued → approved.
+    const { data: co } = await db
+      .from('change_order')
+      .select('status, number')
+      .eq('id', document.related_id)
+      .eq('company_id', params.companyId)
+      .maybeSingle()
+    const coReason = !co
+      ? 'This change order is no longer available.'
+      : co.status !== 'issued'
+        ? `Change order #${co.number} is ${co.status} and can no longer be signed.`
+        : null
+    return {
+      availability: coReason ? 'unavailable' : 'available',
+      reason: coReason,
+      document,
+      clientSignature,
+      contractorSignature,
+    }
+  }
+
   if (document.kind !== 'estimate') {
     return {
       availability: 'unavailable',

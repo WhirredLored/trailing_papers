@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/supabase'
 import type { Tables } from '@/types/db'
 import { buildEstimateDocumentModel } from '@/lib/document-server'
+import { buildChangeOrderDocumentModel, loadChangeOrder } from '@/lib/change-order-server'
 import { unitLabel, type DocumentModel } from '@/lib/pdf'
 
 /**
@@ -306,47 +307,62 @@ export async function resolveShareLink(
     return { ok: false, status: 'not_found' }
   }
 
-  // Load estimate with relations
-  const { data: estimate, error: estErr } = await db
-    .from('estimate')
-    .select('*, project:project_id ( title, property:property_id ( *, client:client_id ( * ) ) )')
-    .eq('id', doc.related_id)
-    .eq('company_id', viewRecord.companyId)
+  const { data: company } = await db
+    .from('company')
+    .select('*')
+    .eq('id', viewRecord.companyId)
     .maybeSingle()
-
-  if (estErr || !estimate) {
+  if (!company) {
     return { ok: false, status: 'not_found' }
   }
 
-  // Load estimate lines and company
-  const [{ data: lines }, { data: company }] = await Promise.all([
-    db
+  let model: DocumentModel
+  if (doc.kind === 'change_order') {
+    // C12: a change order shares through the same link, viewer and signing flow.
+    const detail = await loadChangeOrder(db, { companyId: viewRecord.companyId, id: doc.related_id })
+    if (!detail) {
+      return { ok: false, status: 'not_found' }
+    }
+    model = buildChangeOrderDocumentModel({ detail, company, numberText: doc.number_text, logo: null })
+  } else {
+    // Load estimate with relations
+    const { data: estimate, error: estErr } = await db
+      .from('estimate')
+      .select('*, project:project_id ( title, property:property_id ( *, client:client_id ( * ) ) )')
+      .eq('id', doc.related_id)
+      .eq('company_id', viewRecord.companyId)
+      .maybeSingle()
+
+    if (estErr || !estimate) {
+      return { ok: false, status: 'not_found' }
+    }
+
+    const { data: lines } = await db
       .from('estimate_line')
       .select('*')
       .eq('estimate_id', doc.related_id)
-      .order('sort_order', { ascending: true }),
-    db.from('company').select('*').eq('id', viewRecord.companyId).maybeSingle(),
-  ])
+      .order('sort_order', { ascending: true })
 
-  if (!lines || !company) {
-    return { ok: false, status: 'not_found' }
+    if (!lines) {
+      return { ok: false, status: 'not_found' }
+    }
+
+    const join = estimate as unknown as EstimateJoinResult
+    const project = join.project ?? null
+    const property = project?.property ?? null
+    const client = property?.client ?? null
+
+    model = buildEstimateDocumentModel({
+      estimate,
+      lines,
+      company,
+      client: client as unknown as Tables<'client'> | null,
+      property: property as unknown as Tables<'property'> | null,
+      projectTitle: project?.title ?? null,
+      numberText: doc.number_text,
+      logo: null,
+    })
   }
-
-  const join = estimate as unknown as EstimateJoinResult
-  const project = join.project ?? null
-  const property = project?.property ?? null
-  const client = property?.client ?? null
-
-  const model: DocumentModel = buildEstimateDocumentModel({
-    estimate,
-    lines,
-    company,
-    client: client as unknown as Tables<'client'> | null,
-    property: property as unknown as Tables<'property'> | null,
-    projectTitle: project?.title ?? null,
-    numberText: doc.number_text,
-    logo: null,
-  })
 
   const payload: ClientDocumentPayload = {
     shareLinkId: viewRecord.shareLinkId!,
