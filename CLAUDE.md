@@ -90,18 +90,24 @@ chore. C03 claimed otherwise and left a hand-off note that six commits carried f
 don't reintroduce it. Add a new bucket to a new migration alongside its policies.
 
 The policies on `storage.objects` still belong to the commit that owns the bucket's
-feature — C03 for `company-assets`, C09 for `documents`.
+feature — C03 for `company-assets`, C09 for `documents`, C11 for `signatures` (drawn signature
+PNGs; private, `image/png` only, 1 MB, its own migration `20261128000001`).
+
+Storage serves an object's **previous** bytes for a while after it is overwritten. Any read whose
+answer matters (a hash check) must pass a `cacheNonce` — `loadVerifiedDocumentBytes()` does.
 
 ## Outstanding
 
-All twelve migrations are applied to the `Trailing_papers` project (ref `ocghrrsotgprgrbvgyel`),
-and both storage buckets exist with `documents` private, 25 MB, `application/pdf` only.
+All fifteen migrations are applied to the `Trailing_papers` project (ref `ocghrrsotgprgrbvgyel`),
+and all three storage buckets exist: `documents` private, 25 MB, `application/pdf` only;
+`signatures` private, 1 MB, `image/png` only. The Supabase CLI now asks for confirmation before
+`db push --remote` to this project; from an agent that means asking the user, then `--yes`.
 
 **The M1 tenancy gate is green.** With `SUPABASE_SERVICE_ROLE_KEY` set on the cloud environment,
-all three live suites collect and pass: `test:isolation` 27, `test:estimates` 20,
-`test:documents` 12, and a full run is `12 passed (12)` files / 278 tests. A container without
-that key still reports three failed _files_ — that is the credentials guard, not a regression, and
-the file count is the tell.
+the live suites collect and pass: `test:isolation` 43, `test:estimates` 20, `test:documents` 12,
+`test:signatures` 19, and a full run is `17 passed (17)` files / 358 tests. A container without
+that key reports the live suites as failed _files_ — that is the credentials guard, not a
+regression, and the file count is the tell.
 
 The suites also no longer leak. `lib/document-db.test.ts` used to strand a fixture tenant on
 every run, because a document row cannot be deleted and `company_id` is `on delete restrict`.
@@ -111,7 +117,10 @@ with two separate calls. Teardown uses it, and **throws** if anything is left be
 two consecutive runs that left the project bit-for-bit identical. Both storage buckets are empty.
 
 If you add a suite that writes `document` rows, tear them down through `purge_document` —
-a plain delete is refused, and the row will pin its company forever.
+a plain delete is refused, and the row will pin its company forever. The same holds for C11's
+evidence tables: `purge_signatures(document_id)` and `purge_company_audit(company_id)` must run
+before share links and documents can go. Never sign the demo tenant's real estimates to test —
+a signature cannot be deleted outside those purge paths; seed a throwaway tenant instead.
 
 **C09 has been driven in a browser** and Storage is exercised in both directions: a logo
 uploaded through `/settings/company` into `company-assets`, PDFs written into `documents` by
@@ -124,6 +133,12 @@ compares a fresh render. That is expected and not tamper evidence — the author
 the download route's, which hashes the _stored_ bytes against the stored hash.
 
 What remains:
+
+- **C11 email has never been sent.** `EMAIL_API_KEY` / `EMAIL_FROM_ADDRESS` (Resend) are empty
+  locally, so every signature records `email.not_configured`. The M3 gate needs a real key, a
+  verified sender domain, and a real phone signing a real estimate.
+- **C11's certificate page has not been looked at**, only its decoded text checked — open a signed
+  copy and inspect the last page.
 
 - The **licence/insurance letterhead branch** has still never rendered: those fields are NULL on
   the demo tenant, and inventing data to light up a code path proves nothing.

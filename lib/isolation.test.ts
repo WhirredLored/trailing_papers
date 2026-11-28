@@ -54,6 +54,10 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
   let documentBId: string
   let shareLinkAId: string
   let shareLinkBId: string
+  let signatureAId: string
+  let signatureBId: string
+  let auditAId: string
+  let auditBId: string
   const EMAIL_A = `test-isolation-a-${Date.now()}@papertrail.test`
   const EMAIL_B = `test-isolation-b-${Date.now()}@papertrail.test`
   const PASSWORD = 'Test1234!'
@@ -225,12 +229,53 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
       })
       expect(accessErr, `${label} share_link_access insert: ${accessErr?.message}`).toBeNull()
 
+      // C11. Inserted directly (service role, no trigger on insert): this suite
+      // proves RLS on the rows, not the signing flow, which lib/signature-db.test.ts
+      // covers end to end.
+      const { data: sig, error: sigErr } = await admin
+        .from('signature')
+        .insert({
+          company_id: companyId,
+          document_id: doc!.id,
+          share_link_id: link!.id,
+          signer_name: `Isolation ${label} Signer`,
+          signer_email: `isolation-${label.toLowerCase()}@example.com`,
+          signer_role: 'client',
+          method: 'typed',
+          typed_name: `Isolation ${label} Signer`,
+          consent_shown_version: 'isolation',
+          consent_accepted_at: new Date(Date.now() - 3600_000).toISOString(),
+          intent_statement_version: 'isolation',
+          document_sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+        })
+        .select('id')
+        .single()
+      expect(sigErr, `${label} signature insert: ${sigErr?.message}`).toBeNull()
+
+      const { data: audit, error: auditErr } = await admin
+        .from('audit_event')
+        .insert({
+          company_id: companyId,
+          entity_type: 'signature',
+          entity_id: sig!.id,
+          action: 'signature.signed',
+          share_link_id: link!.id,
+          actor_label: `Isolation ${label} Signer`,
+        })
+        .select('id')
+        .single()
+      expect(auditErr, `${label} audit_event insert: ${auditErr?.message}`).toBeNull()
+
       if (label === 'A') {
         documentAId = doc!.id
         shareLinkAId = link!.id
+        signatureAId = sig!.id
+        auditAId = audit!.id
       } else {
         documentBId = doc!.id
         shareLinkBId = link!.id
+        signatureBId = sig!.id
+        auditBId = audit!.id
       }
     }
 
@@ -258,6 +303,14 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
     // plain DELETE; purge_share_link tears down the access log with the link,
     // and purge_document must run after it since share_link references
     // document on delete restrict.
+    // C11: signatures and audit events reference share_link and document
+    // `on delete restrict`, and both refuse a plain DELETE — purge them first.
+    for (const documentId of [documentAId, documentBId]) {
+      if (documentId) await admin.rpc('purge_signatures', { p_document_id: documentId })
+    }
+    for (const companyId of [companyAId, companyBId]) {
+      if (companyId) await admin.rpc('purge_company_audit', { p_company_id: companyId })
+    }
     for (const shareLinkId of [shareLinkAId, shareLinkBId]) {
       if (shareLinkId) await admin.rpc('purge_share_link', { p_share_link_id: shareLinkId })
     }
@@ -583,6 +636,67 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
         .from('share_link_access')
         .select('*')
         .eq('share_link_id', shareLinkAId)
+      expect(error).toBeNull()
+      expect(data).toHaveLength(0)
+    })
+  })
+  // ─── C11: signature table ──────────────────────────────────────────────────
+  describe('signature table — cross-tenant isolation', () => {
+    it('user A can read company A signatures', async () => {
+      const { data, error } = await clientA.from('signature').select('*').eq('id', signatureAId)
+      expect(error).toBeNull()
+      expect(data).toHaveLength(1)
+      expect(data![0]!.company_id).toBe(companyAId)
+    })
+
+    it('user A cannot read company B signatures', async () => {
+      const { data, error } = await clientA.from('signature').select('*').eq('id', signatureBId)
+      expect(error).toBeNull()
+      expect(data).toHaveLength(0)
+    })
+
+    it('user B cannot read company A signatures', async () => {
+      const { data, error } = await clientB.from('signature').select('*').eq('id', signatureAId)
+      expect(error).toBeNull()
+      expect(data).toHaveLength(0)
+    })
+
+    it('an authenticated user cannot write a signature, even for their own company', async () => {
+      const { error } = await clientA.from('signature').insert({
+        company_id: companyAId,
+        document_id: documentAId,
+        share_link_id: shareLinkAId,
+        signer_name: 'Forged',
+        signer_email: 'forged@example.com',
+        signer_role: 'contractor',
+        method: 'typed',
+        typed_name: 'Forged',
+        consent_shown_version: 'x',
+        consent_accepted_at: new Date(Date.now() - 3600_000).toISOString(),
+        intent_statement_version: 'x',
+        document_sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+      })
+      expect(error).not.toBeNull()
+    })
+  })
+
+  // ─── C11: audit_event table ────────────────────────────────────────────────
+  describe('audit_event table — cross-tenant isolation', () => {
+    it('user A can read company A audit events', async () => {
+      const { data, error } = await clientA.from('audit_event').select('*').eq('id', auditAId)
+      expect(error).toBeNull()
+      expect(data).toHaveLength(1)
+      expect(data![0]!.company_id).toBe(companyAId)
+    })
+
+    it('user A cannot read company B audit events', async () => {
+      const { data, error } = await clientA.from('audit_event').select('*').eq('id', auditBId)
+      expect(error).toBeNull()
+      expect(data).toHaveLength(0)
+    })
+
+    it('user B cannot read company A audit events', async () => {
+      const { data, error } = await clientB.from('audit_event').select('*').eq('id', auditAId)
       expect(error).toBeNull()
       expect(data).toHaveLength(0)
     })

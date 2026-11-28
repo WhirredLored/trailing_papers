@@ -220,6 +220,9 @@ export type ResolveShareResult =
       ok: true
       status: 'active'
       document: ClientDocumentPayload
+      /** For the server only (signing state lookup) — never serialized into page props. */
+      companyId: string
+      documentId: string
     }
   | {
       ok: false
@@ -407,6 +410,8 @@ export async function resolveShareLink(
     ok: true,
     status: 'active',
     document: payload,
+    companyId: viewRecord.companyId,
+    documentId: doc.id,
   }
 }
 

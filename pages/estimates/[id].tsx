@@ -24,6 +24,7 @@ import {
 } from '@/lib/estimate'
 import MeasurementInput, { type DriverUnit } from '@/components/MeasurementInput'
 import SharePanel from '@/components/SharePanel'
+import SignaturePanel from '@/components/SignaturePanel'
 
 /**
  * Estimate builder.
@@ -1355,6 +1356,14 @@ export default function EstimateBuilderPage() {
                   clientEmail={estimate.project?.property?.client?.emails?.[0]}
                   clientPhone={estimate.project?.property?.client?.phones?.[0]}
                   isOwnerOrAdmin={userRole === 'owner' || userRole === 'admin'}
+                />
+              )}
+
+              {estimate.document && (
+                <SignaturePanel
+                  documentId={estimate.document.id}
+                  isOwnerOrAdmin={userRole === 'owner' || userRole === 'admin'}
+                  onChanged={() => void load()}
                 />
               )}
 

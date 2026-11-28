@@ -1256,3 +1256,81 @@ dev-server process was still holding port 3000 from an earlier verification pass
 confusing false-negative along the way — `next start` failed with `EADDRINUSE` but exited quietly
 enough that `curl` kept hitting the stale server's old code; killing that process and restarting
 cleanly resolved it, and nothing in the app itself was at fault.
+
+## C11 — feat(esign): ESIGN-grade signature capture with certificate and audit trail
+
+BUILT:
+- **Migrations** (both applied to `Trailing_papers` with the user's explicit OK; types regenerated
+  in the same step): `20261128000000_esignature.sql` — `audit_event` (append-only by trigger),
+  `signature` (immutable by trigger, no insert/update/delete policies, `unique(document_id,
+  signer_role)`, method/image/typed-name consistency checks), `record_signature()` (one transaction:
+  re-checks the presented hash against the document row, link state, estimate state; writes the
+  signature; moves the estimate issued → approved and the project lead/estimating → approved; audit-
+  logs all three), and test-only `purge_signatures()` / `purge_company_audit()`.
+  `20261128000001_signature_bucket.sql` — private `signatures` bucket (PNG, 1 MB) + tenant read policy.
+- **Flow** on `/v/[token]/sign` (a JS page; the C10 viewer stays zero-JS and links to it): 1 consent
+  (versioned text in `lib/esign.ts`, its sha256 recorded), 2 review (in-page document; the button
+  enables only when an end sentinel is reached inside the scroll box), 3 sign (draw on canvas with
+  pointer events + `touch-action:none`, or type; intent statement directly above the button), 4
+  confirmation with view/download of the signed copy and the email outcome. Offline is detected and
+  said plainly; nothing queues (Law 6). Every step is enforced server-side via `audit_event`.
+- **Signed copy**: the stored original is re-hashed, then certificate page(s) are appended to those
+  exact bytes (`lib/signature-pdf.ts`) and stored as a `signed_copy` document — v1 client, v2 fully
+  executed. Deterministic and idempotent.
+- **Countersignature** in a staff `SignaturePanel` on the estimate page (owner/admin; same consent →
+  review → sign), plus a per-load tamper report: stored bytes re-hashed, each signature's frozen hash
+  compared, each signed copy re-verified, and a red warning when anything fails.
+- **Email** via Resend's REST API (`lib/email.ts`); outcome audit-logged as sent / failed /
+  not_configured.
+- **Fix outside the new code, required by this spec's acceptance**: `loadVerifiedDocumentBytes()`
+  now cache-busts its download. A direct probe showed Storage returning the PRE-overwrite bytes after
+  an upsert, so the C09/C10 tamper check could be shown a stale, matching copy.
+
+VERIFIED (observed, against the live project):
+- `build` 0, `lint` 0, `typecheck` 0, `test` **17 files / 358 passed** (was 15 / 316): +16 unit
+  (`lib/esign.test.ts`), +19 live (`lib/signature-db.test.ts`, `npm run test:signatures`), +7
+  isolation. `test:isolation` 1 file / 43 passed, now covering `signature` and `audit_event`.
+- The live suite proves: steps refuse out of order (no consent, short review, sign before review,
+  cross-company session, countersign before client); a real signature stores the document's hash and
+  it equals sha256 of the stored file; estimate and project become approved; every step is in
+  audit_event; signed copy = original pages + 1 and verifies; a second client signature is refused by
+  the flow and a direct insert fails `23505`; UPDATE/DELETE of a signature and of audit_event are
+  refused even for the service role; countersign yields v2 with original + 2 pages; an untampered
+  record reports verified; overwriting the stored PDF makes the report `tampered`; signing a
+  tampered document is refused and leaves the estimate issued; `record_signature` refuses a hash the
+  database did not record and a revoked link.
+- Teardown left the project identical: only the two real companies, 0 signatures, 0 audit events,
+  no fixture storage folders, no fixture auth users. (Checked after the suites AND after the browser
+  fixture.)
+- **In a browser** (built-in pane, 375×812 phone emulation, dev server), against a throwaway tenant
+  with a real issued estimate `EST-0001` — not the demo tenant, because signatures cannot be
+  deleted: viewer banner → consent (Continue disabled until ticked) → review (button disabled until
+  scrolled to the end) → drawn signature → "Signed". The signed copy fetched from
+  `/api/v/[token]/signed` hashed to exactly its `X-Document-Sha256` and the confirmation's printed
+  hash; 2 pages. Its certificate content stream was decoded and contains every field: document
+  number, document hash, hash at signing, signer name/email/role, UTC time AND signer-local time with
+  offset and IANA zone, IP, user agent, consent version + accepted-at + text hash, intent statement +
+  version, review, method, signature id, session id, and 1 embedded signature image. Then, signed in
+  as that tenant's throwaway owner: panel showed "Verified", countersigned with a typed signature →
+  SIG-0002 "fully executed"; after overwriting the stored EST-0001 in Storage, the panel showed the
+  red "does not verify" warning naming both hashes.
+- Production build (`next start`): the viewer serves **0** `<script>` tags and the signed banner; the
+  sign page's HTML and every file under `.next/static` contain the service-role key **0** times.
+- Found and fixed during the browser pass: the review box clipped the line-item table's Amount column
+  at 375 px (nested padding); after the fix, measured overflow is 0 px for that fixture's table.
+
+NOT VERIFIED / NEEDS A HUMAN:
+- **Email was never sent.** `EMAIL_API_KEY` / `EMAIL_FROM_ADDRESS` are empty in `.env.local`; every
+  run recorded `email.not_configured`. Deliverability, the attachment arriving, and Resend's
+  sender-domain verification are untested. This blocks the M3 gate ("arrive by email").
+- **A real phone and a real finger.** The canvas was driven by mouse drags in an emulated viewport;
+  touch on an actual device (and in a glove) is unobserved. The M3 gate asks for exactly this.
+- **The certificate's visual layout** was checked by decoding its text, not by looking at it: no
+  PDF rasteriser was available locally and the browser pane does not display PDFs. Open a signed copy
+  and look at page N+1.
+- Signing took ~10.8 s in dev for one signature (about a dozen sequential round trips: verify,
+  upload image, RPC, re-verify, render, upload, record, audit, email). Not measured in production.
+- One live-suite run hung a single signing test for 60 s and the next run did not reproduce it;
+  cause not identified.
+- ESIGN/UETA *legal* sufficiency of the mechanics and of the consent wording is for the contractor's
+  attorney. The disclosure text is mechanics only and versioned for that review.
