@@ -206,6 +206,66 @@ export type Database = {
           },
         ]
       }
+      audit_event: {
+        Row: {
+          action: string
+          actor_label: string | null
+          actor_user_id: string | null
+          company_id: string
+          detail: Json
+          entity_id: string
+          entity_type: string
+          id: string
+          ip: unknown
+          occurred_at: string
+          share_link_id: string | null
+          user_agent: string | null
+        }
+        Insert: {
+          action: string
+          actor_label?: string | null
+          actor_user_id?: string | null
+          company_id: string
+          detail?: Json
+          entity_id: string
+          entity_type: string
+          id?: string
+          ip?: unknown
+          occurred_at?: string
+          share_link_id?: string | null
+          user_agent?: string | null
+        }
+        Update: {
+          action?: string
+          actor_label?: string | null
+          actor_user_id?: string | null
+          company_id?: string
+          detail?: Json
+          entity_id?: string
+          entity_type?: string
+          id?: string
+          ip?: unknown
+          occurred_at?: string
+          share_link_id?: string | null
+          user_agent?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "audit_event_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "audit_event_share_link_id_fkey"
+            columns: ["share_link_id"]
+            isOneToOne: false
+            referencedRelation: "share_link"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       catalog_item: {
         Row: {
           active: boolean
@@ -1146,6 +1206,97 @@ export type Database = {
           },
         ]
       }
+      signature: {
+        Row: {
+          audit_json: Json
+          company_id: string
+          consent_accepted_at: string
+          consent_shown_version: string
+          created_at: string
+          document_id: string
+          document_sha256: string
+          id: string
+          intent_statement_version: string
+          ip: unknown
+          method: Database["public"]["Enums"]["signature_method"]
+          share_link_id: string | null
+          signature_image_path: string | null
+          signed_at: string
+          signer_email: string
+          signer_name: string
+          signer_role: Database["public"]["Enums"]["signer_role"]
+          signer_user_id: string | null
+          typed_name: string | null
+          user_agent: string | null
+        }
+        Insert: {
+          audit_json?: Json
+          company_id: string
+          consent_accepted_at: string
+          consent_shown_version: string
+          created_at?: string
+          document_id: string
+          document_sha256: string
+          id?: string
+          intent_statement_version: string
+          ip?: unknown
+          method: Database["public"]["Enums"]["signature_method"]
+          share_link_id?: string | null
+          signature_image_path?: string | null
+          signed_at?: string
+          signer_email: string
+          signer_name: string
+          signer_role: Database["public"]["Enums"]["signer_role"]
+          signer_user_id?: string | null
+          typed_name?: string | null
+          user_agent?: string | null
+        }
+        Update: {
+          audit_json?: Json
+          company_id?: string
+          consent_accepted_at?: string
+          consent_shown_version?: string
+          created_at?: string
+          document_id?: string
+          document_sha256?: string
+          id?: string
+          intent_statement_version?: string
+          ip?: unknown
+          method?: Database["public"]["Enums"]["signature_method"]
+          share_link_id?: string | null
+          signature_image_path?: string | null
+          signed_at?: string
+          signer_email?: string
+          signer_name?: string
+          signer_role?: Database["public"]["Enums"]["signer_role"]
+          signer_user_id?: string | null
+          typed_name?: string | null
+          user_agent?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "signature_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "signature_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "document"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "signature_share_link_id_fkey"
+            columns: ["share_link_id"]
+            isOneToOne: false
+            referencedRelation: "share_link"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -1270,8 +1421,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      purge_company_audit: { Args: { p_company_id: string }; Returns: number }
       purge_document: { Args: { p_document_id: string }; Returns: number }
       purge_share_link: { Args: { p_share_link_id: string }; Returns: number }
+      purge_signatures: { Args: { p_document_id: string }; Returns: number }
       record_document: {
         Args: {
           p_actor?: string
@@ -1319,6 +1472,55 @@ export type Database = {
           share_link_id: string
           status: string
         }[]
+      }
+      record_signature: {
+        Args: {
+          p_audit_json: Json
+          p_company_id: string
+          p_consent_accepted_at: string
+          p_consent_version: string
+          p_document_id: string
+          p_document_sha256: string
+          p_intent_version: string
+          p_ip: unknown
+          p_method: Database["public"]["Enums"]["signature_method"]
+          p_share_link_id: string
+          p_signature_image_path: string
+          p_signer_email: string
+          p_signer_name: string
+          p_signer_role: Database["public"]["Enums"]["signer_role"]
+          p_signer_user_id: string
+          p_typed_name: string
+          p_user_agent: string
+        }
+        Returns: {
+          audit_json: Json
+          company_id: string
+          consent_accepted_at: string
+          consent_shown_version: string
+          created_at: string
+          document_id: string
+          document_sha256: string
+          id: string
+          intent_statement_version: string
+          ip: unknown
+          method: Database["public"]["Enums"]["signature_method"]
+          share_link_id: string | null
+          signature_image_path: string | null
+          signed_at: string
+          signer_email: string
+          signer_name: string
+          signer_role: Database["public"]["Enums"]["signer_role"]
+          signer_user_id: string | null
+          typed_name: string | null
+          user_agent: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "signature"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       save_estimate_draft: {
         Args: {
@@ -1419,6 +1621,8 @@ export type Database = {
         | "closed"
         | "lost"
       rounding_rule: "exact" | "up_to_unit" | "up_to_package"
+      signature_method: "drawn" | "typed"
+      signer_role: "client" | "contractor"
       user_role: "owner" | "admin" | "crew"
     }
     CompositeTypes: {
@@ -1588,6 +1792,8 @@ export const Constants = {
         "lost",
       ],
       rounding_rule: ["exact", "up_to_unit", "up_to_package"],
+      signature_method: ["drawn", "typed"],
+      signer_role: ["client", "contractor"],
       user_role: ["owner", "admin", "crew"],
     },
   },

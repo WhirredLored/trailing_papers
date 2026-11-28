@@ -44,6 +44,16 @@ const config = [
     files: ['pages/v/\\[token\\].tsx', 'pages/v/[[]token].tsx', 'pages/v/*token*.tsx'],
     rules: { 'no-restricted-imports': 'off' },
   },
+  {
+    // The second exception (C11), on the same terms: the signing page resolves the
+    // token in getServerSideProps, which Next strips — with its imports — from the
+    // client build. Unlike the viewer this page DOES ship JavaScript (a signature
+    // canvas cannot be drawn without it), so the strip is what keeps the key out,
+    // and the C11 BUILDLOG entry records grepping the built client chunk for the
+    // runtime guard's string to prove it. One exact file; still not a glob.
+    files: ['pages/v/[[]token]/sign.tsx'],
+    rules: { 'no-restricted-imports': 'off' },
+  },
   prettier,
 ]
 

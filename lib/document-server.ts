@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { NextApiResponse } from 'next'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/supabase'
@@ -61,9 +61,15 @@ export async function loadVerifiedDocumentBytes(
   db: SupabaseClient<Database>,
   document: { storage_path: string; sha256: string; number_text: string },
 ): Promise<LoadDocumentBytesResult> {
+  // Cache-busted on purpose (found by C11's tamper test): Storage serves an
+  // object's previous bytes for some time after it is overwritten, so a plain
+  // download() right after a replacement returns the ORIGINAL file and the hash
+  // check passes against bytes that are no longer what is stored. A tamper check
+  // that can be shown a cached pre-tamper copy is not a tamper check. The nonce
+  // forces a read of the current object; no-store keeps fetch from caching it.
   const { data: file, error: downloadError } = await db.storage
     .from(DOCUMENTS_BUCKET)
-    .download(document.storage_path)
+    .download(document.storage_path, { cacheNonce: randomUUID() }, { cache: 'no-store' })
 
   if (downloadError || !file) {
     return {

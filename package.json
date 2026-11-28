@@ -18,7 +18,8 @@
     "test:watch": "vitest",
     "test:isolation": "vitest run lib/isolation.test.ts",
     "test:estimates": "vitest run lib/estimate-db.test.ts",
-    "test:documents": "vitest run lib/document-db.test.ts"
+    "test:documents": "vitest run lib/document-db.test.ts",
+    "test:signatures": "vitest run lib/signature-db.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.58.0",
