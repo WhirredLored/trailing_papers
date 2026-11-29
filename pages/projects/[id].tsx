@@ -8,6 +8,7 @@ import type { Tables } from '@/types/db'
 import { authHeaders } from '@/lib/supabase-browser'
 import { DRIFT_WARNING_BP, formatDriftBp, reasonLabel, type ContractPicture } from '@/lib/change-order'
 import WorkGateBanner, { type UnsignedChangeOrder } from '@/components/WorkGateBanner'
+import InvoicesPanel from '@/components/InvoicesPanel'
 
 type EstimateSummary = Pick<
   Tables<'estimate'>,
@@ -28,6 +29,7 @@ export default function ProjectDetailPage() {
   const { id } = router.query
 
   const [project, setProject] = useState<ProjectDetail | null>(null)
+  const [canManage, setCanManage] = useState(false)
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<'overview' | 'estimate' | 'photos' | 'money'>(
     'overview',
@@ -39,6 +41,8 @@ export default function ProjectDetailPage() {
       data: { session },
     } = await supabase.auth.getSession()
     if (!session) return
+    const role = session.user?.app_metadata?.role
+    setCanManage(role === 'owner' || role === 'admin')
 
     const res = await fetch(`/api/project/${id}`, {
       headers: { Authorization: `Bearer ${session.access_token}` },
@@ -160,7 +164,14 @@ export default function ProjectDetailPage() {
             </div>
           )}
 
-          {activeTab === 'money' && <MoneyTab projectId={project.id} />}
+          {activeTab === 'money' && (
+            <>
+              <MoneyTab projectId={project.id} />
+              <div className="settings-section">
+                <InvoicesPanel projectId={project.id} canManage={canManage} />
+              </div>
+            </>
+          )}
         </div>
       </main>
     </>

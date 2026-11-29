@@ -1137,6 +1137,264 @@ export type Database = {
           },
         ]
       }
+      invoice: {
+        Row: {
+          amount_paid_cents: number
+          balance_cents: number | null
+          billed_before_cents: number | null
+          company_id: string
+          contract_total_cents: number | null
+          created_at: string
+          created_by: string | null
+          credited_cents: number
+          credits_invoice_id: string | null
+          due_date: string | null
+          estimate_id: string | null
+          id: string
+          issue_date: string | null
+          issued_at: string | null
+          kind: Database["public"]["Enums"]["invoice_kind"]
+          last_reminded_at: string | null
+          notes: string | null
+          number: number | null
+          number_text: string | null
+          pdf_document_id: string | null
+          project_id: string
+          status: Database["public"]["Enums"]["invoice_status"]
+          subtotal_cents: number
+          tax_portion_cents: number
+          terms: string | null
+          title: string
+          total_cents: number
+          updated_at: string
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
+          write_off_reason: string | null
+          written_off_at: string | null
+          written_off_by: string | null
+        }
+        Insert: {
+          amount_paid_cents?: number
+          balance_cents?: number | null
+          billed_before_cents?: number | null
+          company_id: string
+          contract_total_cents?: number | null
+          created_at?: string
+          created_by?: string | null
+          credited_cents?: number
+          credits_invoice_id?: string | null
+          due_date?: string | null
+          estimate_id?: string | null
+          id?: string
+          issue_date?: string | null
+          issued_at?: string | null
+          kind: Database["public"]["Enums"]["invoice_kind"]
+          last_reminded_at?: string | null
+          notes?: string | null
+          number?: number | null
+          number_text?: string | null
+          pdf_document_id?: string | null
+          project_id: string
+          status?: Database["public"]["Enums"]["invoice_status"]
+          subtotal_cents?: number
+          tax_portion_cents?: number
+          terms?: string | null
+          title: string
+          total_cents?: number
+          updated_at?: string
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+          write_off_reason?: string | null
+          written_off_at?: string | null
+          written_off_by?: string | null
+        }
+        Update: {
+          amount_paid_cents?: number
+          balance_cents?: number | null
+          billed_before_cents?: number | null
+          company_id?: string
+          contract_total_cents?: number | null
+          created_at?: string
+          created_by?: string | null
+          credited_cents?: number
+          credits_invoice_id?: string | null
+          due_date?: string | null
+          estimate_id?: string | null
+          id?: string
+          issue_date?: string | null
+          issued_at?: string | null
+          kind?: Database["public"]["Enums"]["invoice_kind"]
+          last_reminded_at?: string | null
+          notes?: string | null
+          number?: number | null
+          number_text?: string | null
+          pdf_document_id?: string | null
+          project_id?: string
+          status?: Database["public"]["Enums"]["invoice_status"]
+          subtotal_cents?: number
+          tax_portion_cents?: number
+          terms?: string | null
+          title?: string
+          total_cents?: number
+          updated_at?: string
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+          write_off_reason?: string | null
+          written_off_at?: string | null
+          written_off_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_credits_invoice_id_fkey"
+            columns: ["credits_invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoice"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_estimate_id_fkey"
+            columns: ["estimate_id"]
+            isOneToOne: false
+            referencedRelation: "estimate"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_pdf_document_id_fkey"
+            columns: ["pdf_document_id"]
+            isOneToOne: false
+            referencedRelation: "document"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "project"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      invoice_line: {
+        Row: {
+          amount_cents: number
+          company_id: string
+          created_at: string
+          description: string
+          id: string
+          invoice_id: string
+          percent_complete: number | null
+          sort_order: number
+          source_key: string | null
+          tax_portion_cents: number
+        }
+        Insert: {
+          amount_cents: number
+          company_id: string
+          created_at?: string
+          description: string
+          id?: string
+          invoice_id: string
+          percent_complete?: number | null
+          sort_order?: number
+          source_key?: string | null
+          tax_portion_cents?: number
+        }
+        Update: {
+          amount_cents?: number
+          company_id?: string
+          created_at?: string
+          description?: string
+          id?: string
+          invoice_id?: string
+          percent_complete?: number | null
+          sort_order?: number
+          source_key?: string | null
+          tax_portion_cents?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_line_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_line_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoice"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      invoice_reminder: {
+        Row: {
+          channel: string
+          company_id: string
+          error: string | null
+          id: string
+          invoice_id: string
+          message: string | null
+          outcome: string
+          provider_id: string | null
+          recipients: string[]
+          sent_at: string
+          sent_by: string | null
+        }
+        Insert: {
+          channel: string
+          company_id: string
+          error?: string | null
+          id?: string
+          invoice_id: string
+          message?: string | null
+          outcome: string
+          provider_id?: string | null
+          recipients?: string[]
+          sent_at?: string
+          sent_by?: string | null
+        }
+        Update: {
+          channel?: string
+          company_id?: string
+          error?: string | null
+          id?: string
+          invoice_id?: string
+          message?: string | null
+          outcome?: string
+          provider_id?: string | null
+          recipients?: string[]
+          sent_at?: string
+          sent_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_reminder_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_reminder_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoice"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       project: {
         Row: {
           company_id: string
@@ -1572,6 +1830,57 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      close_invoice: {
+        Args: {
+          p_actor: string
+          p_company_id: string
+          p_id: string
+          p_reason: string
+          p_status: Database["public"]["Enums"]["invoice_status"]
+        }
+        Returns: {
+          amount_paid_cents: number
+          balance_cents: number | null
+          billed_before_cents: number | null
+          company_id: string
+          contract_total_cents: number | null
+          created_at: string
+          created_by: string | null
+          credited_cents: number
+          credits_invoice_id: string | null
+          due_date: string | null
+          estimate_id: string | null
+          id: string
+          issue_date: string | null
+          issued_at: string | null
+          kind: Database["public"]["Enums"]["invoice_kind"]
+          last_reminded_at: string | null
+          notes: string | null
+          number: number | null
+          number_text: string | null
+          pdf_document_id: string | null
+          project_id: string
+          status: Database["public"]["Enums"]["invoice_status"]
+          subtotal_cents: number
+          tax_portion_cents: number
+          terms: string | null
+          title: string
+          total_cents: number
+          updated_at: string
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
+          write_off_reason: string | null
+          written_off_at: string | null
+          written_off_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "invoice"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       create_change_order: {
         Args: {
           p_actor: string
@@ -1666,6 +1975,62 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "estimate"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_invoice_draft: {
+        Args: {
+          p_actor: string
+          p_company_id: string
+          p_credits_invoice_id: string
+          p_estimate_id: string
+          p_kind: Database["public"]["Enums"]["invoice_kind"]
+          p_lines: Json
+          p_notes: string
+          p_project_id: string
+          p_terms: string
+          p_title: string
+        }
+        Returns: {
+          amount_paid_cents: number
+          balance_cents: number | null
+          billed_before_cents: number | null
+          company_id: string
+          contract_total_cents: number | null
+          created_at: string
+          created_by: string | null
+          credited_cents: number
+          credits_invoice_id: string | null
+          due_date: string | null
+          estimate_id: string | null
+          id: string
+          issue_date: string | null
+          issued_at: string | null
+          kind: Database["public"]["Enums"]["invoice_kind"]
+          last_reminded_at: string | null
+          notes: string | null
+          number: number | null
+          number_text: string | null
+          pdf_document_id: string | null
+          project_id: string
+          status: Database["public"]["Enums"]["invoice_status"]
+          subtotal_cents: number
+          tax_portion_cents: number
+          terms: string | null
+          title: string
+          total_cents: number
+          updated_at: string
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
+          write_off_reason: string | null
+          written_off_at: string | null
+          written_off_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "invoice"
           isOneToOne: true
           isSetofReturn: false
         }
@@ -1778,6 +2143,57 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      issue_invoice: {
+        Args: {
+          p_actor: string
+          p_company_id: string
+          p_due_date: string
+          p_id: string
+          p_issue_date: string
+        }
+        Returns: {
+          amount_paid_cents: number
+          balance_cents: number | null
+          billed_before_cents: number | null
+          company_id: string
+          contract_total_cents: number | null
+          created_at: string
+          created_by: string | null
+          credited_cents: number
+          credits_invoice_id: string | null
+          due_date: string | null
+          estimate_id: string | null
+          id: string
+          issue_date: string | null
+          issued_at: string | null
+          kind: Database["public"]["Enums"]["invoice_kind"]
+          last_reminded_at: string | null
+          notes: string | null
+          number: number | null
+          number_text: string | null
+          pdf_document_id: string | null
+          project_id: string
+          status: Database["public"]["Enums"]["invoice_status"]
+          subtotal_cents: number
+          tax_portion_cents: number
+          terms: string | null
+          title: string
+          total_cents: number
+          updated_at: string
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
+          write_off_reason: string | null
+          written_off_at: string | null
+          written_off_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "invoice"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       project_base_estimate: {
         Args: { p_company_id: string; p_project_id: string }
         Returns: {
@@ -1826,9 +2242,19 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      project_billing_position: {
+        Args: { p_company_id: string; p_project_id: string }
+        Returns: {
+          billed_cents: number
+          billed_tax_cents: number
+          contract_tax_cents: number
+          contract_total_cents: number
+        }[]
+      }
       purge_change_order: { Args: { p_id: string }; Returns: number }
       purge_company_audit: { Args: { p_company_id: string }; Returns: number }
       purge_document: { Args: { p_document_id: string }; Returns: number }
+      purge_invoice: { Args: { p_id: string }; Returns: number }
       purge_share_link: { Args: { p_share_link_id: string }; Returns: number }
       purge_signatures: { Args: { p_document_id: string }; Returns: number }
       record_document: {
@@ -2064,6 +2490,7 @@ export type Database = {
         | "invoice"
         | "signed_copy"
         | "receipt"
+        | "credit_note"
       estimate_detail_level: "itemized" | "summary"
       estimate_pricing_mode: "markup" | "margin"
       estimate_status:
@@ -2073,6 +2500,19 @@ export type Database = {
         | "declined"
         | "expired"
         | "superseded"
+      invoice_kind:
+        | "deposit"
+        | "progress"
+        | "final"
+        | "standalone"
+        | "credit_note"
+      invoice_status:
+        | "draft"
+        | "issued"
+        | "partially_paid"
+        | "paid"
+        | "void"
+        | "written_off"
       project_status:
         | "lead"
         | "estimating"
@@ -2241,6 +2681,7 @@ export const Constants = {
         "invoice",
         "signed_copy",
         "receipt",
+        "credit_note",
       ],
       estimate_detail_level: ["itemized", "summary"],
       estimate_pricing_mode: ["markup", "margin"],
@@ -2251,6 +2692,21 @@ export const Constants = {
         "declined",
         "expired",
         "superseded",
+      ],
+      invoice_kind: [
+        "deposit",
+        "progress",
+        "final",
+        "standalone",
+        "credit_note",
+      ],
+      invoice_status: [
+        "draft",
+        "issued",
+        "partially_paid",
+        "paid",
+        "void",
+        "written_off",
       ],
       project_status: [
         "lead",

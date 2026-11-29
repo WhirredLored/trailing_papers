@@ -60,6 +60,8 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
   let auditBId: string
   let changeOrderAId: string
   let changeOrderBId: string
+  let invoiceAId: string
+  let invoiceBId: string
   const EMAIL_A = `test-isolation-a-${Date.now()}@papertrail.test`
   const EMAIL_B = `test-isolation-b-${Date.now()}@papertrail.test`
   const PASSWORD = 'Test1234!'
@@ -292,18 +294,51 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
       })
       expect(colErr, `${label} change_order_line insert: ${colErr?.message}`).toBeNull()
 
+      // C13. A draft standalone invoice with a line and a reminder row: RLS is
+      // under test, not issuing (lib/invoice-db.test.ts covers that).
+      const { data: inv, error: invErr } = await admin
+        .from('invoice')
+        .insert({
+          company_id: companyId,
+          project_id: pj!.id,
+          kind: 'standalone',
+          title: `Isolation ${label} invoice`,
+          total_cents: 1000,
+          created_by: userId,
+        })
+        .select('id')
+        .single()
+      expect(invErr, `${label} invoice insert: ${invErr?.message}`).toBeNull()
+      const { error: ilErr } = await admin.from('invoice_line').insert({
+        invoice_id: inv!.id,
+        company_id: companyId,
+        description: `Isolation ${label} line`,
+        amount_cents: 1000,
+      })
+      expect(ilErr, `${label} invoice_line insert: ${ilErr?.message}`).toBeNull()
+      const { error: irErr } = await admin.from('invoice_reminder').insert({
+        company_id: companyId,
+        invoice_id: inv!.id,
+        channel: 'logged',
+        outcome: 'logged',
+        message: `Isolation ${label} call`,
+      })
+      expect(irErr, `${label} invoice_reminder insert: ${irErr?.message}`).toBeNull()
+
       if (label === 'A') {
         documentAId = doc!.id
         shareLinkAId = link!.id
         signatureAId = sig!.id
         auditAId = audit!.id
         changeOrderAId = co!.id
+        invoiceAId = inv!.id
       } else {
         documentBId = doc!.id
         shareLinkBId = link!.id
         signatureBId = sig!.id
         auditBId = audit!.id
         changeOrderBId = co!.id
+        invoiceBId = inv!.id
       }
     }
 
@@ -331,6 +366,10 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
     // plain DELETE; purge_share_link tears down the access log with the link,
     // and purge_document must run after it since share_link references
     // document on delete restrict.
+    // C13: invoices (and their reminder history) reference project on delete restrict.
+    for (const invId of [invoiceAId, invoiceBId]) {
+      if (invId) await admin.rpc('purge_invoice', { p_id: invId })
+    }
     // C12: change orders reference estimate on delete restrict.
     for (const coId of [changeOrderAId, changeOrderBId]) {
       if (coId) await admin.rpc('purge_change_order', { p_id: coId })
@@ -781,4 +820,31 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
       expect(data).toHaveLength(0)
     })
   })
+  // ─── C13: invoice, invoice_line, invoice_reminder ─────────────────────────
+  for (const [table, column] of [
+    ['invoice', 'id'],
+    ['invoice_line', 'invoice_id'],
+    ['invoice_reminder', 'invoice_id'],
+  ] as const) {
+    describe(`${table} table — cross-tenant isolation`, () => {
+      it(`user A can read company A ${table} rows`, async () => {
+        const { data, error } = await clientA.from(table).select('company_id').filter(column, 'eq', invoiceAId)
+        expect(error).toBeNull()
+        expect(data?.length).toBeGreaterThan(0)
+        data!.forEach((row) => expect(row.company_id).toBe(companyAId))
+      })
+
+      it(`user A cannot read company B ${table} rows`, async () => {
+        const { data, error } = await clientA.from(table).select('company_id').filter(column, 'eq', invoiceBId)
+        expect(error).toBeNull()
+        expect(data).toHaveLength(0)
+      })
+
+      it(`user B cannot read company A ${table} rows`, async () => {
+        const { data, error } = await clientB.from(table).select('company_id').filter(column, 'eq', invoiceAId)
+        expect(error).toBeNull()
+        expect(data).toHaveLength(0)
+      })
+    })
+  }
 }
