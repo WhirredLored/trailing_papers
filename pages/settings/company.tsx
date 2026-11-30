@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, type FormEvent, type ChangeEvent } from 'r
 import Head from 'next/head'
 import { useRouter } from 'next/router'
 import { getBrowserClient } from '@/lib/supabase-browser'
+import PaymentSettings from '@/components/PaymentSettings'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface CompanyProfile {
@@ -96,7 +97,10 @@ export default function CompanySettingsPage() {
   const [saving, setSaving] = useState(false)
   const [saveMsg, setSaveMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<'profile' | 'team'>('profile')
+  const [activeTab, setActiveTab] = useState<'profile' | 'team' | 'payments'>(
+    typeof window !== 'undefined' && /[?&]stripe=/.test(window.location.search) ? 'payments' : 'profile',
+  )
+  const [isOwner, setIsOwner] = useState(false)
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviteRole, setInviteRole] = useState<'admin' | 'crew'>('crew')
   const [inviting, setInviting] = useState(false)
@@ -110,6 +114,7 @@ export default function CompanySettingsPage() {
       if (!session) { void router.push('/auth/login?next=/settings/company'); return }
       const role = (session.user.app_metadata as Record<string, string>)?.role
       if (role === 'crew') { void router.push('/'); return }
+      setIsOwner(role === 'owner')
       fetchAll(session.access_token)
     })
   }, [router])
@@ -285,7 +290,16 @@ export default function CompanySettingsPage() {
               className={`tab-btn${activeTab === 'team' ? ' tab-btn--active' : ''}`}
               onClick={() => setActiveTab('team')}
             >Team</button>
+            <button
+              id="tab-payments"
+              role="tab"
+              aria-selected={activeTab === 'payments'}
+              className={`tab-btn${activeTab === 'payments' ? ' tab-btn--active' : ''}`}
+              onClick={() => setActiveTab('payments')}
+            >Payments</button>
           </div>
+
+          {activeTab === 'payments' && <PaymentSettings isOwner={isOwner} />}
 
           {/* ── Profile tab ─────────────────────────────────────────────────── */}
           {activeTab === 'profile' && (

@@ -1440,3 +1440,58 @@ NOT VERIFIED / NEEDS A HUMAN:
 - Invoice PDF layout not looked at (no rasteriser); its content comes from the tested model.
 - Sales-tax treatment (proportional tax portions on contract-dollar billing) is a judgment for the
   contractor's accountant — see DECISIONS.
+
+## C14 — feat(payments): Stripe Connect card and ACH payments with idempotent webhooks
+
+BUILT:
+- **Migration** `20261130000000_payments.sql` (applied with the user's OK; types regenerated):
+  `company_payment_account` (Stripe account + status + surcharge; tenant-readable, server-written),
+  `payment` (Stripe and offline, fee/net, surcharge, refunded), `payment_refund`,
+  `processed_stripe_event`; `recompute_invoice_payments()` (the ledger), `apply_stripe_payment_event()`
+  (claims the event id and applies it in one transaction), `record_offline_payment()`,
+  `record_offline_refund()`; `invoice_freeze()` now lets only the ledger change amount paid or move an
+  invoice back from paid; receipts linked by `record_document()`; `purge_invoice()` clears payments.
+- `lib/stripe.ts` (REST + raw-body signature verification), `lib/payment-server.ts` (Connect
+  onboarding/status, Checkout on the connected account, the webhook handler, offline payments,
+  refunds, receipts).
+- Routes: `/api/stripe/webhook` (body parser off), `/api/v/[token]/pay` (303 to Checkout),
+  `/api/company/payments`, `/api/payment`.
+- UI: pay-now on the public invoice page (ACH first, fees stated, surcharge disclosed); a Payments
+  panel and share link on the staff invoice page; a Payments tab in company settings (status, connect,
+  surcharge with its legal caveat).
+
+VERIFIED (observed, against the live project):
+- `build` 0, `lint` 0, `typecheck` 0, `test` **23 files / 465 passed** (was 21 / 430): +9 unit
+  (`lib/stripe.test.ts`), +15 live (`npm run test:payments`), +11 isolation (`test:isolation` 70).
+- Live ledger (Stripe-shaped events through `handleStripeEvent`, real database): a duplicate
+  delivery → `duplicate`, invoice paid once; **4 concurrent deliveries of one event → exactly one
+  applied, one payment row**; a second distinct success event for the same payment does not pay
+  twice; a late `processing` never undoes a success; an event from another connected account is
+  refused; **fee and net stored from the balance transaction** (stubbed lookup); ACH `processing` →
+  pending, invoice untouched, then `payment_failed` days later → failed, invoice still owed in full;
+  **ACH success then `charge.failed` (return) → invoice reverts paid → issued with its full
+  balance**, redelivery a no-op; `charge.refunded` → partially paid, once; offline check with
+  reference → partially paid + RCP- receipt issued once; overpayment refused; cash completes it;
+  offline refund reverts to partially paid; direct writes to amount paid, payment deletes and
+  rewrites all refused even for the service role. Teardown throws on leftovers and did not; a
+  separate check afterwards found 0 payments, refunds, accounts, events, invoices or test users.
+- **In a browser** on a throwaway tenant: the public invoice page rendered the invoice and said
+  plainly that online payment is not set up (no Stripe keys here); staff recorded an $860 check
+  ("Check #2207") → partially paid, receipt generated; a $60 refund with a reason → paid $800,
+  balance $1,060.00; the settings Payments tab showed "Not started", the not-configured warning, and
+  the surcharge off by default with its legal caveat.
+- Service-role key in `.next/static`: 0.
+
+NOT VERIFIED / NEEDS A HUMAN — this commit's acceptance is only partly met without Stripe:
+- **No real Stripe test-mode payment has run.** `STRIPE_SECRET_KEY`, the publishable key and
+  `STRIPE_WEBHOOK_SECRET` are empty. Needed: a Stripe account in test mode with Connect enabled, the
+  secret key, a Connect webhook endpoint (locally: `stripe listen --forward-connect-to
+  localhost:3000/api/stripe/webhook`) and its signing secret. Then: onboard a test connected account,
+  pay a test invoice by card and by ACH (Stripe's test bank numbers include a delayed-failure case),
+  and confirm the stored fee/net match the dashboard.
+- The pay-now buttons were not seen rendered (they appear only when the account is active and Stripe
+  is configured); the page's not-configured branch was.
+- The real `liveStripeDeps.balanceTransactionForCharge` call, Checkout session creation, account
+  links and the webhook route end to end have only been typechecked and unit-tested at the signature
+  layer — never against Stripe.
+- Receipt emails not delivered (no Resend key).

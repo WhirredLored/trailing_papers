@@ -4,6 +4,7 @@ import type { Database } from '@/types/supabase'
 import type { Tables } from '@/types/db'
 import { buildEstimateDocumentModel } from '@/lib/document-server'
 import { buildChangeOrderDocumentModel, loadChangeOrder } from '@/lib/change-order-server'
+import { buildInvoiceDocumentModel, loadInvoice } from '@/lib/invoice-server'
 import { unitLabel, type DocumentModel } from '@/lib/pdf'
 
 /**
@@ -324,6 +325,13 @@ export async function resolveShareLink(
       return { ok: false, status: 'not_found' }
     }
     model = buildChangeOrderDocumentModel({ detail, company, numberText: doc.number_text, logo: null })
+  } else if (doc.kind === 'invoice' || doc.kind === 'credit_note') {
+    // C14: invoices are shared through the same link so the client can pay.
+    const detail = await loadInvoice(db, { companyId: viewRecord.companyId, id: doc.related_id })
+    if (!detail) {
+      return { ok: false, status: 'not_found' }
+    }
+    model = buildInvoiceDocumentModel({ detail, company })
   } else {
     // Load estimate with relations
     const { data: estimate, error: estErr } = await db

@@ -98,15 +98,15 @@ answer matters (a hash check) must pass a `cacheNonce` — `loadVerifiedDocument
 
 ## Outstanding
 
-All nineteen migrations are applied to the `Trailing_papers` project (ref `ocghrrsotgprgrbvgyel`),
+All twenty migrations are applied to the `Trailing_papers` project (ref `ocghrrsotgprgrbvgyel`),
 and all three storage buckets exist: `documents` private, 25 MB, `application/pdf` only;
 `signatures` private, 1 MB, `image/png` only; `change-order-photos` private, 10 MB, JPEG/PNG/WebP. The Supabase CLI now asks for confirmation before
 `db push --remote` to this project; from an agent that means asking the user, then `--yes`.
 
 **The M1 tenancy gate is green.** With `SUPABASE_SERVICE_ROLE_KEY` set on the cloud environment,
-the live suites collect and pass: `test:isolation` 59, `test:estimates` 20, `test:documents` 12,
-`test:signatures` 19, `test:change-orders` 15, `test:invoices` 12, and a full run is `21 passed (21)`
-files / 430 tests. A container without
+the live suites collect and pass: `test:isolation` 70, `test:estimates` 20, `test:documents` 12,
+`test:signatures` 19, `test:change-orders` 15, `test:invoices` 12, `test:payments` 15, and a full run is `23 passed (23)`
+files / 465 tests. A container without
 that key reports the live suites as failed _files_ — that is the credentials guard, not a
 regression, and the file count is the tell.
 
@@ -122,7 +122,8 @@ a plain delete is refused, and the row will pin its company forever. The same ho
 evidence tables: `purge_signatures(document_id)` and `purge_company_audit(company_id)` must run
 before share links and documents can go, and C12's `purge_change_order(id)` must run before
 any of those (a change order references its document, its signature and its estimate). C13's
-`purge_invoice(id)` runs first of all — credit notes before the invoices they credit. Never sign the demo tenant's real estimates to test —
+`purge_invoice(id)` runs first of all — credit notes before the invoices they credit — and also
+clears that invoice's payments and refunds. Delete `company_payment_account` before the company. Never sign the demo tenant's real estimates to test —
 a signature cannot be deleted outside those purge paths; seed a throwaway tenant instead.
 
 **C09 has been driven in a browser** and Storage is exercised in both directions: a logo
@@ -140,6 +141,10 @@ What remains:
 - **C11 email has never been sent.** `EMAIL_API_KEY` / `EMAIL_FROM_ADDRESS` (Resend) are empty
   locally, so every signature records `email.not_configured`. The M3 gate needs a real key, a
   verified sender domain, and a real phone signing a real estimate.
+- **Payments (C14) have never touched real Stripe.** All three Stripe env vars are empty. The
+  ledger is proven live with Stripe-shaped events; a test-mode card + ACH run (with `stripe listen
+  --forward-connect-to`) is still owed. `invoice.amount_paid_cents` is written ONLY by
+  `recompute_invoice_payments()` — the trigger refuses anything else.
 - **Invoicing (C13) is in contract dollars**: the final invoice is contract − billed, and
   `issue_invoice()` refuses anything past the contract. Never compute a contract invoice's amount in
   the browser. Automated reminders are deliberately not built (manual only).
