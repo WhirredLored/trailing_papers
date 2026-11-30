@@ -2423,3 +2423,78 @@ html {
 .capture-foot {
   margin-top: 0.75rem;
 }
+
+/* ─── Invoices (C13) ─────────────────────────────────────────────────────── */
+
+.est-status--partially_paid { background: #fef3c7; color: #92400e; }
+.est-status--paid { background: #dcfce7; color: #166534; }
+.est-status--written_off { background: #f1f5f9; color: #475569; }
+
+.inv-form {
+  margin: 0.75rem 0;
+  padding: 0.9rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.6rem;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.inv-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+.inv-row label {
+  flex: 1;
+}
+.inv-pct {
+  width: 5.5rem !important;
+  text-align: right;
+}
+.inv-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+.inv-table td {
+  padding: 0.45rem 0.25rem;
+  border-bottom: 1px solid #f1f5f9;
+  font-variant-numeric: tabular-nums;
+}
+.inv-neg td {
+  color: #166534;
+}
+.inv-total td {
+  font-weight: 700;
+  border-top: 1px solid #cbd5e1;
+}
+.inv-aging-wrap {
+  overflow-x: auto;
+}
+.inv-aging {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.inv-aging th,
+.inv-aging td {
+  padding: 0.5rem 0.4rem;
+  border-bottom: 1px solid #e2e8f0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.inv-aging th {
+  font-size: 0.75rem;
+  color: #64748b;
+  text-transform: uppercase;
+}
+.inv-aging-client {
+  cursor: pointer;
+}
+.inv-aging-detail td {
+  background: #f8fafc;
+  font-size: 0.82rem;
+  white-space: normal;
+}

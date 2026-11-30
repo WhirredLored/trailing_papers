@@ -1390,3 +1390,53 @@ NOT VERIFIED / NEEDS A HUMAN:
 - A browser-driven checkbox via `form_input` did not reach React state, so a scripted save first
   went out with the wrong taxability; a real click fixed it and the page had shown the true saved
   state throughout. Recorded because it nearly read as an app bug.
+
+## C13 — feat(invoicing): deposit, progress, and final invoices with over-billing guards
+
+BUILT:
+- **Migrations** (applied with the user's OK; types regenerated): `20261128000003` adds the
+  `credit_note` document kind (its own migration — an enum value cannot be used in the transaction
+  that adds it); `20261128000004` adds `invoice` / `invoice_line` / `invoice_reminder`, freeze
+  triggers, `project_billing_position`, `create_invoice_draft`, `issue_invoice` (the over-billing
+  guard, under a project row lock; a final must close the contract exactly; credit notes capped at
+  the open balance), `close_invoice` (void / write-off with a reason), CN- numbering,
+  `record_document` for invoices, `purge_invoice`; `20261128000005` fixes the freeze trigger.
+- **Billing math** `lib/invoice.ts`: contract-dollar slices with proportional tax portions; exact
+  group allocation; progress by % complete per group (estimate phase groups + each approved change
+  order) or by selected lines; deposit applied proportionally; final = contract − billed; aging.
+- **Server** `lib/invoice-server.ts` + `/api/invoice`, `/api/invoice/[id]`, `/api/invoice/aging`.
+- **UI**: invoices panel on the project Money tab; `/invoices/[id]` (issue, PDF, reminders by email
+  or logged call, credit note, void, write-off, history); `/invoices` "Who owes me" aging by client.
+
+VERIFIED (observed, against the live project):
+- `build` 0, `lint` 0, `typecheck` 0, `test` **21 files / 430 passed** (was 19 / 393): +16 unit,
+  +12 live (`npm run test:invoices`), +9 isolation (`test:isolation` 59: invoice, invoice_line,
+  invoice_reminder).
+- **The acceptance case, live**: an estimate issued through `issue_estimate` and approved, plus two
+  client-SIGNED change orders (one a credit) → deposit (the estimate's 20%) + progress at 40% on
+  every group + a credit note + progress to 100% + final: contract invoices net of credits sum
+  **exactly** to the contract total, and every tax portion (credit note included) sums exactly to the
+  contract tax. Over-billing through the RPC directly is refused with 23514; a final one cent off is
+  refused. Immutability (update, delete and lines refused even for the service role), void with a
+  reason keeping its number, next number strictly greater, a credited invoice cannot be voided, aging
+  buckets at +1 / +31 / +61 days, tenant B sees none of A's, reminder history recorded (email
+  `not_configured` here) and undeletable. Teardown throws on leftovers and did not.
+- The live suite found **three real bugs**, all fixed and recorded in DECISIONS: credit change
+  orders were skipped by progress billing (the database guard caught the resulting over-bill); the
+  freeze trigger rejected every credit note's PDF (new migration); billed tax was not net of credit
+  notes (42-cent gap on the final).
+- **In a browser** on a throwaway tenant ($11,953.20 contract incl. $343.20 tax, 25% deposit
+  policy): deposit $2,988.30 (tax $85.80) → progress (Demo 100%, Roofing 50%) $5,362.72 with "less
+  deposit applied −$1,787.58", checked by hand → final $3,602.18. Total **$11,953.20**, tax portions
+  **$343.20**, "left on contract $0.00". The receivables page showed $11,953.20 current under the
+  client. The pass found a **date bug** — the first invoice was dated the 29th on the evening of the
+  28th (server in UTC) — fixed (browser's local date, ±1 day) and seen working on the next invoice.
+- Service-role key in `.next/static`: 0.
+
+NOT VERIFIED / NEEDS A HUMAN:
+- No reminder email has been delivered (no Resend key). The reminder, void, write-off and credit
+  buttons use `window.prompt`, which the automated pass did not drive; those paths are covered by the
+  live suite through the same server functions, not by a click.
+- Invoice PDF layout not looked at (no rasteriser); its content comes from the tested model.
+- Sales-tax treatment (proportional tax portions on contract-dollar billing) is a judgment for the
+  contractor's accountant — see DECISIONS.
