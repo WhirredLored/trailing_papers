@@ -1334,3 +1334,59 @@ NOT VERIFIED / NEEDS A HUMAN:
   cause not identified.
 - ESIGN/UETA *legal* sufficiency of the mechanics and of the consent wording is for the contractor's
   attorney. The disclosure text is mechanics only and versioned for that review.
+
+## C12 — feat(change-orders): change orders with credits, work gate warnings, and fast capture
+
+BUILT:
+- **Migration** `20261128000002_change_orders.sql` (applied with the user's OK; types regenerated):
+  `change_order` + `change_order_line` (signed prices), freeze triggers (content and lines frozen once
+  issued; deletes refused; approved only with a signature by check constraint), per-project numbering
+  under a row lock, `create_change_order` / `save_change_order_draft` / `issue_change_order` (freezes
+  original contract, prior approved changes and new contract total) / `close_change_order` (void,
+  decline), `record_document` and `record_signature` extended to change orders, a test-only
+  `purge_change_order`, and a private `change-order-photos` bucket.
+- **Money**: `lib/change-order.ts` — signed totals (credits credit tax), contract picture, the three
+  figures and cumulative drift; warns at ±20%.
+- **Builder** `/change-orders/[id]`: Add/Credit lines, live three figures + drift, issue → PDF
+  (CO-####) → the existing share panel and signature panel; void / client-declined with a reason.
+- **Fast capture** `/projects/[id]/capture`, linked as the top action on every project: photo
+  (downscaled on the phone), one line, rough amount, Save → draft.
+- **Work gate**: "NOT APPROVED — do not proceed" banner on the project, the capture page and the
+  change order itself; "I understand — proceeding anyway" records a `work_gate.acknowledged` event.
+- **Project Money tab**: original contract, approved changes, contract total, drift, and unsigned
+  money shown apart.
+
+VERIFIED (observed, against the live project):
+- `build` 0, `lint` 0, `typecheck` 0, `test` **19 files / 393 passed** (was 17 / 358): +13 unit
+  (`lib/change-order.test.ts`), +15 live (`npm run test:change-orders`), +7 isolation
+  (`test:isolation` 50, covering `change_order` and `change_order_line`).
+- The live suite proves: no change order without an approved estimate or on another tenant's
+  project; per-project numbering (1, 2 on A; 1 on B); server-recomputed totals including a credit
+  (28,000 subtotal, 1,575 tax); issue freezes the contract context and links a CO document; issued
+  content, lines, delete and an unsigned "approved" are all refused even for the service role;
+  unsigned money stays out of the contract; a client signature approves it and it rolls in; a credit
+  change order freezes the prior approved total and, signed, reduces the contract (drift −139 bp);
+  lifecycle audit events; fast capture stores a byte-identical photo and a one-line draft (1.8 s);
+  the acknowledgement records actor, IP, context and the exact unsigned change orders; void clears
+  the gate; an approved change order cannot be voided. Teardown throws on leftovers and did not.
+- **In a browser** at 375×812 on a throwaway tenant (approved $18,000 estimate): project page →
+  "Quick change order" → photo (a generated 3000×2000 JPEG fed to the file input — the pane has no
+  camera) → line → amount → Enter: **draft saved 16 s after the capture page opened, 19 s end to end
+  from the project page**, including dev-mode compiles. Builder showed +$650 / $18,650 / +3.61%.
+  Refined to a taxable $540 line plus a −$75 credit: $465 + $40.69 tax = $505.69, +2.81%.
+  Issued as CO-0001; client viewer printed every figure with the credit negative; signed through the
+  C11 flow (SIG-0001); project Money tab showed $18,505.69 contract with the new draft CO #2 excluded;
+  banner listed only the unsigned CO #2; acknowledging it wrote the event (checked in the database).
+  Fixture torn down: no rows, files or users left.
+- Production build: the service-role key appears 0 times under `.next/static`.
+
+NOT VERIFIED / NEEDS A HUMAN:
+- **The 30-second target was met by automation, not a person on a phone.** A real thumb, a real
+  camera and real LTE are the acceptance case; time one.
+- **"Warn when a phase or time entry is logged"** cannot be shown yet: phases and time entries arrive
+  in C15/C16. `acknowledgeWorkGate()` and the banner's `context` are the hook those commits must call.
+- The change-order PDF's layout was not looked at (no rasteriser here); its figures were checked on
+  the model and on the client page, which renders the same model.
+- A browser-driven checkbox via `form_input` did not reach React state, so a scripted save first
+  went out with the wrong taxability; a real click fixed it and the page had shown the true saved
+  state throughout. Recorded because it nearly read as an app bug.

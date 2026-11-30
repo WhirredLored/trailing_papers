@@ -379,6 +379,220 @@ export type Database = {
           },
         ]
       }
+      change_order: {
+        Row: {
+          capture_photo_path: string | null
+          captured_via: string
+          client_signature_id: string | null
+          company_id: string
+          created_at: string
+          created_by: string | null
+          declined_at: string | null
+          description: string | null
+          estimate_id: string
+          id: string
+          issued_at: string | null
+          new_contract_cents: number | null
+          number: number
+          original_contract_cents: number | null
+          pdf_document_id: string | null
+          prior_changes_cents: number | null
+          project_id: string
+          reason: Database["public"]["Enums"]["change_order_reason"]
+          schedule_impact_days: number
+          status: Database["public"]["Enums"]["change_order_status"]
+          subtotal_cents: number
+          tax_cents: number
+          tax_rate_bp: number
+          taxable_subtotal_cents: number
+          title: string
+          total_cents: number
+          updated_at: string
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
+        }
+        Insert: {
+          capture_photo_path?: string | null
+          captured_via?: string
+          client_signature_id?: string | null
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          declined_at?: string | null
+          description?: string | null
+          estimate_id: string
+          id?: string
+          issued_at?: string | null
+          new_contract_cents?: number | null
+          number: number
+          original_contract_cents?: number | null
+          pdf_document_id?: string | null
+          prior_changes_cents?: number | null
+          project_id: string
+          reason?: Database["public"]["Enums"]["change_order_reason"]
+          schedule_impact_days?: number
+          status?: Database["public"]["Enums"]["change_order_status"]
+          subtotal_cents?: number
+          tax_cents?: number
+          tax_rate_bp?: number
+          taxable_subtotal_cents?: number
+          title: string
+          total_cents?: number
+          updated_at?: string
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+        }
+        Update: {
+          capture_photo_path?: string | null
+          captured_via?: string
+          client_signature_id?: string | null
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          declined_at?: string | null
+          description?: string | null
+          estimate_id?: string
+          id?: string
+          issued_at?: string | null
+          new_contract_cents?: number | null
+          number?: number
+          original_contract_cents?: number | null
+          pdf_document_id?: string | null
+          prior_changes_cents?: number | null
+          project_id?: string
+          reason?: Database["public"]["Enums"]["change_order_reason"]
+          schedule_impact_days?: number
+          status?: Database["public"]["Enums"]["change_order_status"]
+          subtotal_cents?: number
+          tax_cents?: number
+          tax_rate_bp?: number
+          taxable_subtotal_cents?: number
+          title?: string
+          total_cents?: number
+          updated_at?: string
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "change_order_client_signature_id_fkey"
+            columns: ["client_signature_id"]
+            isOneToOne: false
+            referencedRelation: "signature"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "change_order_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "change_order_estimate_id_fkey"
+            columns: ["estimate_id"]
+            isOneToOne: false
+            referencedRelation: "estimate"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "change_order_pdf_document_id_fkey"
+            columns: ["pdf_document_id"]
+            isOneToOne: false
+            referencedRelation: "document"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "change_order_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "project"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      change_order_line: {
+        Row: {
+          catalog_item_id: string | null
+          change_order_id: string
+          company_id: string
+          created_at: string
+          created_by: string | null
+          description: string
+          group_label: string | null
+          id: string
+          kind: Database["public"]["Enums"]["catalog_item_kind"]
+          quantity: number
+          sort_order: number
+          taxable: boolean
+          unit: Database["public"]["Enums"]["catalog_item_unit"]
+          unit_cost_cents: number
+          unit_price_cents: number
+          updated_at: string
+        }
+        Insert: {
+          catalog_item_id?: string | null
+          change_order_id: string
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          description: string
+          group_label?: string | null
+          id?: string
+          kind?: Database["public"]["Enums"]["catalog_item_kind"]
+          quantity?: number
+          sort_order?: number
+          taxable?: boolean
+          unit?: Database["public"]["Enums"]["catalog_item_unit"]
+          unit_cost_cents?: number
+          unit_price_cents?: number
+          updated_at?: string
+        }
+        Update: {
+          catalog_item_id?: string | null
+          change_order_id?: string
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          group_label?: string | null
+          id?: string
+          kind?: Database["public"]["Enums"]["catalog_item_kind"]
+          quantity?: number
+          sort_order?: number
+          taxable?: boolean
+          unit?: Database["public"]["Enums"]["catalog_item_unit"]
+          unit_cost_cents?: number
+          unit_price_cents?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "change_order_line_catalog_item_id_fkey"
+            columns: ["catalog_item_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_item"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "change_order_line_change_order_id_fkey"
+            columns: ["change_order_id"]
+            isOneToOne: false
+            referencedRelation: "change_order"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "change_order_line_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client: {
         Row: {
           billing_address: string | null
@@ -1311,6 +1525,103 @@ export type Database = {
       }
       auth_company_id: { Args: never; Returns: string }
       auth_user_role: { Args: never; Returns: string }
+      close_change_order: {
+        Args: {
+          p_actor: string
+          p_company_id: string
+          p_id: string
+          p_reason: string
+          p_status: Database["public"]["Enums"]["change_order_status"]
+        }
+        Returns: {
+          capture_photo_path: string | null
+          captured_via: string
+          client_signature_id: string | null
+          company_id: string
+          created_at: string
+          created_by: string | null
+          declined_at: string | null
+          description: string | null
+          estimate_id: string
+          id: string
+          issued_at: string | null
+          new_contract_cents: number | null
+          number: number
+          original_contract_cents: number | null
+          pdf_document_id: string | null
+          prior_changes_cents: number | null
+          project_id: string
+          reason: Database["public"]["Enums"]["change_order_reason"]
+          schedule_impact_days: number
+          status: Database["public"]["Enums"]["change_order_status"]
+          subtotal_cents: number
+          tax_cents: number
+          tax_rate_bp: number
+          taxable_subtotal_cents: number
+          title: string
+          total_cents: number
+          updated_at: string
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "change_order"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_change_order: {
+        Args: {
+          p_actor: string
+          p_captured_via: string
+          p_company_id: string
+          p_description: string
+          p_photo_path: string
+          p_project_id: string
+          p_reason: Database["public"]["Enums"]["change_order_reason"]
+          p_title: string
+        }
+        Returns: {
+          capture_photo_path: string | null
+          captured_via: string
+          client_signature_id: string | null
+          company_id: string
+          created_at: string
+          created_by: string | null
+          declined_at: string | null
+          description: string | null
+          estimate_id: string
+          id: string
+          issued_at: string | null
+          new_contract_cents: number | null
+          number: number
+          original_contract_cents: number | null
+          pdf_document_id: string | null
+          prior_changes_cents: number | null
+          project_id: string
+          reason: Database["public"]["Enums"]["change_order_reason"]
+          schedule_impact_days: number
+          status: Database["public"]["Enums"]["change_order_status"]
+          subtotal_cents: number
+          tax_cents: number
+          tax_rate_bp: number
+          taxable_subtotal_cents: number
+          title: string
+          total_cents: number
+          updated_at: string
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "change_order"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       create_estimate_revision: {
         Args: { p_actor: string; p_company_id: string; p_estimate_id: string }
         Returns: {
@@ -1365,6 +1676,52 @@ export type Database = {
           p_number: number
         }
         Returns: string
+      }
+      issue_change_order: {
+        Args: {
+          p_actor: string
+          p_company_id: string
+          p_id: string
+          p_totals: Json
+        }
+        Returns: {
+          capture_photo_path: string | null
+          captured_via: string
+          client_signature_id: string | null
+          company_id: string
+          created_at: string
+          created_by: string | null
+          declined_at: string | null
+          description: string | null
+          estimate_id: string
+          id: string
+          issued_at: string | null
+          new_contract_cents: number | null
+          number: number
+          original_contract_cents: number | null
+          pdf_document_id: string | null
+          prior_changes_cents: number | null
+          project_id: string
+          reason: Database["public"]["Enums"]["change_order_reason"]
+          schedule_impact_days: number
+          status: Database["public"]["Enums"]["change_order_status"]
+          subtotal_cents: number
+          tax_cents: number
+          tax_rate_bp: number
+          taxable_subtotal_cents: number
+          title: string
+          total_cents: number
+          updated_at: string
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "change_order"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       issue_estimate: {
         Args: {
@@ -1421,6 +1778,55 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      project_base_estimate: {
+        Args: { p_company_id: string; p_project_id: string }
+        Returns: {
+          balance_due_cents: number
+          company_id: string
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          deposit_due_cents: number
+          deposit_mode: Database["public"]["Enums"]["amount_mode"]
+          deposit_value: number
+          detail_level: Database["public"]["Enums"]["estimate_detail_level"]
+          discount_cents: number
+          discount_mode: Database["public"]["Enums"]["amount_mode"]
+          discount_value: number
+          estimated_cost_cents: number
+          expires_at: string | null
+          id: string
+          internal_notes: string | null
+          issued_at: string | null
+          margin_bp: number
+          margin_cents: number
+          notes_to_client: string | null
+          pdf_document_id: string | null
+          pricing_bp: number
+          pricing_mode: Database["public"]["Enums"]["estimate_pricing_mode"]
+          project_id: string
+          revised_from_estimate_id: string | null
+          status: Database["public"]["Enums"]["estimate_status"]
+          subtotal_cents: number
+          superseded_by_estimate_id: string | null
+          tax_cents: number
+          tax_rate_bp: number
+          taxable_subtotal_cents: number
+          terms: string | null
+          title: string | null
+          total_cents: number
+          updated_at: string
+          version: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "estimate"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      purge_change_order: { Args: { p_id: string }; Returns: number }
       purge_company_audit: { Args: { p_company_id: string }; Returns: number }
       purge_document: { Args: { p_document_id: string }; Returns: number }
       purge_share_link: { Args: { p_share_link_id: string }; Returns: number }
@@ -1522,6 +1928,54 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      save_change_order_draft: {
+        Args: {
+          p_actor: string
+          p_company_id: string
+          p_fields: Json
+          p_id: string
+          p_lines: Json
+          p_totals: Json
+        }
+        Returns: {
+          capture_photo_path: string | null
+          captured_via: string
+          client_signature_id: string | null
+          company_id: string
+          created_at: string
+          created_by: string | null
+          declined_at: string | null
+          description: string | null
+          estimate_id: string
+          id: string
+          issued_at: string | null
+          new_contract_cents: number | null
+          number: number
+          original_contract_cents: number | null
+          pdf_document_id: string | null
+          prior_changes_cents: number | null
+          project_id: string
+          reason: Database["public"]["Enums"]["change_order_reason"]
+          schedule_impact_days: number
+          status: Database["public"]["Enums"]["change_order_status"]
+          subtotal_cents: number
+          tax_cents: number
+          tax_rate_bp: number
+          taxable_subtotal_cents: number
+          title: string
+          total_cents: number
+          updated_at: string
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "change_order"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       save_estimate_draft: {
         Args: {
           p_actor: string
@@ -1596,6 +2050,14 @@ export type Database = {
         | "hour"
         | "day"
         | "load"
+      change_order_reason:
+        | "client_request"
+        | "site_condition"
+        | "code_requirement"
+        | "hidden_damage"
+        | "material_substitution"
+        | "other"
+      change_order_status: "draft" | "issued" | "approved" | "declined" | "void"
       document_kind:
         | "estimate"
         | "change_order"
@@ -1764,6 +2226,15 @@ export const Constants = {
         "other",
       ],
       catalog_item_unit: ["ea", "sq_ft", "lin_ft", "sq", "hour", "day", "load"],
+      change_order_reason: [
+        "client_request",
+        "site_condition",
+        "code_requirement",
+        "hidden_damage",
+        "material_substitution",
+        "other",
+      ],
+      change_order_status: ["draft", "issued", "approved", "declined", "void"],
       document_kind: [
         "estimate",
         "change_order",

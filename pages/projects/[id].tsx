@@ -5,6 +5,9 @@ import Link from 'next/link'
 import { getBrowserClient } from '@/lib/supabase-browser'
 import { formatCents } from '@/lib/money'
 import type { Tables } from '@/types/db'
+import { authHeaders } from '@/lib/supabase-browser'
+import { DRIFT_WARNING_BP, formatDriftBp, reasonLabel, type ContractPicture } from '@/lib/change-order'
+import WorkGateBanner, { type UnsignedChangeOrder } from '@/components/WorkGateBanner'
 
 type EstimateSummary = Pick<
   Tables<'estimate'>,
@@ -80,6 +83,15 @@ export default function ProjectDetailPage() {
           </p>
         </div>
 
+        {/* C12: the work gate, and the shortest path in the app. */}
+        <WorkGateBanner projectId={project.id} context="project_view" />
+        <div className="co-quick-row">
+          <Link href={`/projects/${project.id}/capture`} className="btn-sign co-quick-btn">
+            + Quick change order
+          </Link>
+          <span className="field-hint">Photo, one line, rough amount — about 30 seconds.</span>
+        </div>
+
         {/* Tab shell as requested in C04 */}
         <div className="tab-bar" role="tablist">
           <button
@@ -148,11 +160,7 @@ export default function ProjectDetailPage() {
             </div>
           )}
 
-          {activeTab === 'money' && (
-            <div className="settings-section">
-              <p className="field-hint">Money tab (stubbed for future commit)</p>
-            </div>
-          )}
+          {activeTab === 'money' && <MoneyTab projectId={project.id} />}
         </div>
       </main>
     </>
@@ -255,6 +263,126 @@ function EstimatesTab({ projectId }: { projectId: string }) {
                 {estimate.issued_at
                   ? ` - issued ${new Date(estimate.issued_at).toLocaleDateString()}`
                   : ' - not yet issued'}
+              </span>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+interface ContractResponse {
+  baseEstimate: { id: string; version: number; total_cents: number } | null
+  changeOrders: Tables<'change_order'>[]
+  picture: ContractPicture | null
+  unsigned: UnsignedChangeOrder[]
+}
+
+/**
+ * C12 item 6: contract total = approved estimate + approved change orders.
+ * Issued-but-unsigned change orders are shown apart, as money that is NOT yet
+ * agreed, never folded into the contract total.
+ */
+function MoneyTab({ projectId }: { projectId: string }) {
+  const router = useRouter()
+  const [data, setData] = useState<ContractResponse | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
+
+  const load = useCallback(async () => {
+    const headers = await authHeaders()
+    if (!headers) return
+    const res = await fetch(`/api/change-order?project_id=${projectId}`, { headers })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) setError(body.error ?? 'Could not load the contract.')
+    else setData(body as ContractResponse)
+  }, [projectId])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  async function startChangeOrder() {
+    setCreating(true)
+    setError(null)
+    const headers = await authHeaders()
+    if (!headers) return
+    const res = await fetch('/api/change-order', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ project_id: projectId, title: 'New change order' }),
+    })
+    const body = await res.json().catch(() => ({}))
+    setCreating(false)
+    if (res.ok) await router.push(`/change-orders/${body.id}`)
+    else setError(body.error ?? 'Could not start a change order.')
+  }
+
+  if (!data) return <p className="settings-loading">{error ?? 'Loading contract...'}</p>
+
+  const p = data.picture
+  return (
+    <div className="settings-section">
+      <h2 className="settings-section-title">Contract</h2>
+      {!p ? (
+        <p className="crm-empty">
+          No approved estimate yet. The contract starts when the client signs an estimate.
+        </p>
+      ) : (
+        <section className="co-figures" aria-label="Contract summary">
+          <div>
+            <span>Original contract (estimate v{data.baseEstimate?.version})</span>
+            <strong>{formatCents(p.originalCents)}</strong>
+          </div>
+          <div>
+            <span>Approved changes</span>
+            <strong>
+              {p.approvedChangesCents > 0 ? '+' : ''}
+              {formatCents(p.approvedChangesCents)}
+            </strong>
+          </div>
+          <div className="co-fig-new">
+            <span>Contract total</span>
+            <strong>{formatCents(p.contractCents)}</strong>
+          </div>
+          <div className={`co-fig-drift${Math.abs(p.approvedDriftBp) >= DRIFT_WARNING_BP ? ' co-fig-drift--warn' : ''}`}>
+            <span>Drift from original</span>
+            <strong>{formatDriftBp(p.approvedDriftBp)}</strong>
+          </div>
+          {p.pendingCount > 0 && (
+            <div className="co-fig-pending">
+              <span>
+                Awaiting signature ({p.pendingCount}) — not in the contract
+              </span>
+              <strong>{formatCents(p.pendingCents)}</strong>
+            </div>
+          )}
+        </section>
+      )}
+
+      <div className="crm-section-header" style={{ marginTop: '1.5rem' }}>
+        <h2 className="settings-section-title">Change orders</h2>
+        {p && (
+          <button type="button" className="btn-secondary" onClick={startChangeOrder} disabled={creating}>
+            {creating ? 'Starting...' : 'New change order'}
+          </button>
+        )}
+      </div>
+      {error ? <p className="auth-error">{error}</p> : null}
+      {data.changeOrders.length === 0 ? (
+        <p className="crm-empty">No change orders.</p>
+      ) : (
+        <div className="crm-list">
+          {data.changeOrders.map((co) => (
+            <Link key={co.id} href={`/change-orders/${co.id}`} className="crm-list-item">
+              <span className="crm-list-title">
+                CO #{co.number} — {co.title} · {co.total_cents > 0 ? '+' : ''}
+                {formatCents(co.total_cents)}
+              </span>
+              <span className="crm-list-subtitle">
+                <span className={`est-status est-status--${co.status}`}>{co.status}</span> · {reasonLabel(co.reason)}
+                {co.captured_via === 'fast_capture' ? ' · quick capture' : ''}
               </span>
             </Link>
           ))}
