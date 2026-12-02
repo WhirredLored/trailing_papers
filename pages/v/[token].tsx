@@ -9,6 +9,9 @@ import {
 import ClientDocumentBody from '@/components/ClientDocumentBody'
 import { formatDateStable } from '@/lib/dates'
 import { loadSigningState, type SigningAvailability } from '@/lib/signature-server'
+import { payOptionsForDocument } from '@/lib/payment-server'
+import { STANDARD_FEES, estimatedAchFeeCents, estimatedCardFeeCents, surchargeCents } from '@/lib/stripe'
+import { formatCents } from '@/lib/money'
 
 /**
  * Public client-facing document viewer (C10).
@@ -42,10 +45,27 @@ export interface SigningSummary {
   countersigned: boolean
 }
 
+/** C14: what the client may pay, computed on the server (fees are an estimate for display). */
+export interface PaySummary {
+  payable: boolean
+  reason: string | null
+  balanceCents: number
+  invoiceNumber: string | null
+  cardFeeLabel: string
+  achFeeLabel: string
+  cardFeeCents: number
+  achFeeCents: number
+  surchargeBp: number
+  surchargeCents: number
+  justPaid: boolean
+  error: string | null
+}
+
 interface ActiveProps {
   active: true
   document: ClientDocumentPayload
   signing: SigningSummary
+  pay: PaySummary | null
 }
 
 type PageProps = InactiveProps | ActiveProps
@@ -91,10 +111,28 @@ export const getServerSideProps: GetServerSideProps<PageProps> = async (
     documentId: result.documentId,
   })
 
+  const options = await payOptionsForDocument(getServiceRoleClient(), {
+    companyId: result.companyId,
+    documentId: result.documentId,
+  })
+  const pay: PaySummary | null = options
+    ? {
+        ...options,
+        cardFeeLabel: STANDARD_FEES.card.label,
+        achFeeLabel: STANDARD_FEES.ach.label,
+        cardFeeCents: estimatedCardFeeCents(options.balanceCents),
+        achFeeCents: estimatedAchFeeCents(options.balanceCents),
+        surchargeCents: surchargeCents(options.balanceCents, options.surchargeBp),
+        justPaid: context.query.paid === '1',
+        error: typeof context.query.pay_error === 'string' ? context.query.pay_error.slice(0, 200) : null,
+      }
+    : null
+
   return {
     props: {
       active: true,
       document: result.document,
+      pay,
       signing: {
         availability: state?.availability ?? 'unavailable',
         reason: state?.reason ?? null,
@@ -157,7 +195,7 @@ export default function ClientDocumentView(props: PageProps) {
     )
   }
 
-  const { document, signing } = props
+  const { document, signing, pay } = props
   const pdfDownloadUrl = `/api/v/${document.rawToken}/pdf`
   const signUrl = `/v/${document.rawToken}/sign`
   const signedUrl = `/api/v/${document.rawToken}/signed`
@@ -216,6 +254,53 @@ export default function ClientDocumentView(props: PageProps) {
             <a href={signedUrl} className="btn-sign">
               Signed copy (PDF)
             </a>
+          </div>
+        </div>
+      )}
+
+      {/* C14: pay now — plain form posts, because this page ships no JavaScript. */}
+      {pay && (
+        <div className={`share-sign-banner${pay.payable ? '' : ' share-sign-banner--done'}`}>
+          <div className="share-pay">
+            {pay.justPaid && (
+              <p className="share-pay-note">
+                <strong>Thank you — your payment was submitted.</strong> Card payments show here within a minute; bank
+                (ACH) payments take a few business days to clear. A receipt is emailed when it does.
+              </p>
+            )}
+            {pay.error && <p className="share-pay-error">{pay.error}</p>}
+            {pay.payable ? (
+              <>
+                <p>
+                  <strong>Balance due on {pay.invoiceNumber}: {formatCents(pay.balanceCents)}</strong>
+                </p>
+                <div className="share-pay-options">
+                  <form method="post" action={`/api/v/${document.rawToken}/pay`}>
+                    <input type="hidden" name="method" value="ach" />
+                    <button type="submit" className="btn-sign">
+                      Pay {formatCents(pay.balanceCents)} by bank (ACH)
+                    </button>
+                    <small>
+                      Bank processing fee {pay.achFeeLabel} (about {formatCents(pay.achFeeCents)}), paid by the contractor.
+                      Clears in 3–5 business days.
+                    </small>
+                  </form>
+                  <form method="post" action={`/api/v/${document.rawToken}/pay`}>
+                    <input type="hidden" name="method" value="card" />
+                    <button type="submit" className="btn-secondary">
+                      Pay {formatCents(pay.balanceCents + pay.surchargeCents)} by card
+                    </button>
+                    <small>
+                      {pay.surchargeBp > 0
+                        ? `Includes a ${pay.surchargeBp / 100}% card surcharge of ${formatCents(pay.surchargeCents)}. Pay by bank to avoid it.`
+                        : `Card processing fee ${pay.cardFeeLabel} (about ${formatCents(pay.cardFeeCents)}), paid by the contractor.`}
+                    </small>
+                  </form>
+                </div>
+              </>
+            ) : (
+              <p>{pay.reason}</p>
+            )}
           </div>
         </div>
       )}

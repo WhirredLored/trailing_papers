@@ -6,6 +6,8 @@ import type { Tables } from '@/types/db'
 import { authHeaders } from '@/lib/supabase-browser'
 import { formatCents, parseCents } from '@/lib/money'
 import { localIsoDate } from '@/lib/invoice'
+import PaymentsPanel from '@/components/PaymentsPanel'
+import SharePanel from '@/components/SharePanel'
 
 /**
  * One invoice (C13): what it bills, where it leaves the contract, and the
@@ -23,6 +25,7 @@ interface Detail {
   reminders: Tables<'invoice_reminder'>[]
   document: Tables<'document'> | null
   role: string
+  companyName: string
 }
 
 const KIND: Record<string, string> = {
@@ -378,6 +381,28 @@ export default function InvoicePage() {
               </>
             )}
           </section>
+        )}
+
+        {!isCredit && inv.status !== 'draft' && (
+          <PaymentsPanel
+            invoiceId={inv.id}
+            balanceCents={inv.balance_cents ?? 0}
+            open={open}
+            canManage={canManage}
+            onChanged={() => void load()}
+          />
+        )}
+
+        {d.document && open && (
+          <SharePanel
+            documentId={d.document.id}
+            documentNumber={d.document.number_text}
+            companyName={d.companyName}
+            clientName={d.client?.name}
+            clientEmail={d.client?.emails?.[0]}
+            clientPhone={d.client?.phones?.[0]}
+            isOwnerOrAdmin={canManage}
+          />
         )}
 
         {d.creditNotes.length > 0 && (

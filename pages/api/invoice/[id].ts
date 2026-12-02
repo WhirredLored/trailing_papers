@@ -30,7 +30,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!caller) return
     const detail = await loadInvoice(db, { companyId: caller.companyId, id })
     if (!detail) return res.status(404).json({ error: 'Invoice not found.' })
-    return res.status(200).json({ ...detail, role: caller.role })
+    const { data: company } = await db.from('company').select('name, legal_name').eq('id', caller.companyId).maybeSingle()
+    return res.status(200).json({
+      ...detail,
+      role: caller.role,
+      companyName: (company?.legal_name ?? '').trim() || company?.name || 'Contractor',
+    })
   }
 
   const caller = await requireUser(req, res, ['owner', 'admin'])

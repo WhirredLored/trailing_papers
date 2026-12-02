@@ -745,6 +745,65 @@ export type Database = {
         }
         Relationships: []
       }
+      company_payment_account: {
+        Row: {
+          card_surcharge_bp: number
+          card_surcharge_enabled: boolean
+          charges_enabled: boolean
+          company_id: string
+          created_at: string
+          details_submitted: boolean
+          disabled_reason: string | null
+          payouts_enabled: boolean
+          status: string
+          status_checked_at: string | null
+          stripe_account_id: string | null
+          surcharge_acknowledged_at: string | null
+          surcharge_acknowledged_by: string | null
+          updated_at: string
+        }
+        Insert: {
+          card_surcharge_bp?: number
+          card_surcharge_enabled?: boolean
+          charges_enabled?: boolean
+          company_id: string
+          created_at?: string
+          details_submitted?: boolean
+          disabled_reason?: string | null
+          payouts_enabled?: boolean
+          status?: string
+          status_checked_at?: string | null
+          stripe_account_id?: string | null
+          surcharge_acknowledged_at?: string | null
+          surcharge_acknowledged_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          card_surcharge_bp?: number
+          card_surcharge_enabled?: boolean
+          charges_enabled?: boolean
+          company_id?: string
+          created_at?: string
+          details_submitted?: boolean
+          disabled_reason?: string | null
+          payouts_enabled?: boolean
+          status?: string
+          status_checked_at?: string | null
+          stripe_account_id?: string | null
+          surcharge_acknowledged_at?: string | null
+          surcharge_acknowledged_by?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "company_payment_account_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       document: {
         Row: {
           byte_size: number
@@ -1395,6 +1454,198 @@ export type Database = {
           },
         ]
       }
+      payment: {
+        Row: {
+          amount_cents: number
+          company_id: string
+          created_at: string
+          failed_at: string | null
+          failure_reason: string | null
+          fee_cents: number | null
+          id: string
+          invoice_id: string
+          method: Database["public"]["Enums"]["payment_method"]
+          net_cents: number | null
+          paid_at: string | null
+          raw_event_id: string | null
+          receipt_document_id: string | null
+          received_on: string | null
+          recorded_by: string | null
+          reference: string | null
+          refunded_cents: number
+          source: string
+          status: Database["public"]["Enums"]["payment_status"]
+          stripe_balance_transaction_id: string | null
+          stripe_charge_id: string | null
+          stripe_checkout_session_id: string | null
+          stripe_payment_intent_id: string | null
+          surcharge_cents: number
+          updated_at: string
+        }
+        Insert: {
+          amount_cents: number
+          company_id: string
+          created_at?: string
+          failed_at?: string | null
+          failure_reason?: string | null
+          fee_cents?: number | null
+          id?: string
+          invoice_id: string
+          method: Database["public"]["Enums"]["payment_method"]
+          net_cents?: number | null
+          paid_at?: string | null
+          raw_event_id?: string | null
+          receipt_document_id?: string | null
+          received_on?: string | null
+          recorded_by?: string | null
+          reference?: string | null
+          refunded_cents?: number
+          source: string
+          status: Database["public"]["Enums"]["payment_status"]
+          stripe_balance_transaction_id?: string | null
+          stripe_charge_id?: string | null
+          stripe_checkout_session_id?: string | null
+          stripe_payment_intent_id?: string | null
+          surcharge_cents?: number
+          updated_at?: string
+        }
+        Update: {
+          amount_cents?: number
+          company_id?: string
+          created_at?: string
+          failed_at?: string | null
+          failure_reason?: string | null
+          fee_cents?: number | null
+          id?: string
+          invoice_id?: string
+          method?: Database["public"]["Enums"]["payment_method"]
+          net_cents?: number | null
+          paid_at?: string | null
+          raw_event_id?: string | null
+          receipt_document_id?: string | null
+          received_on?: string | null
+          recorded_by?: string | null
+          reference?: string | null
+          refunded_cents?: number
+          source?: string
+          status?: Database["public"]["Enums"]["payment_status"]
+          stripe_balance_transaction_id?: string | null
+          stripe_charge_id?: string | null
+          stripe_checkout_session_id?: string | null
+          stripe_payment_intent_id?: string | null
+          surcharge_cents?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoice"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_receipt_document_id_fkey"
+            columns: ["receipt_document_id"]
+            isOneToOne: false
+            referencedRelation: "document"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payment_refund: {
+        Row: {
+          amount_cents: number
+          company_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          payment_id: string
+          reason: string
+          status: string
+          stripe_refund_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          amount_cents: number
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          payment_id: string
+          reason: string
+          status: string
+          stripe_refund_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          amount_cents?: number
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          payment_id?: string
+          reason?: string
+          status?: string
+          stripe_refund_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_refund_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_refund_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "payment"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      processed_stripe_event: {
+        Row: {
+          company_id: string | null
+          event_id: string
+          outcome: string
+          processed_at: string
+          type: string
+        }
+        Insert: {
+          company_id?: string | null
+          event_id: string
+          outcome: string
+          processed_at?: string
+          type: string
+        }
+        Update: {
+          company_id?: string | null
+          event_id?: string
+          outcome?: string
+          processed_at?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "processed_stripe_event_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       project: {
         Row: {
           company_id: string
@@ -1780,6 +2031,27 @@ export type Database = {
           p_kind: Database["public"]["Enums"]["document_kind"]
         }
         Returns: number
+      }
+      apply_stripe_payment_event: {
+        Args: {
+          p_amount_cents: number
+          p_balance_txn_id: string
+          p_charge_id: string
+          p_company_id: string
+          p_event_id: string
+          p_event_type: string
+          p_failure_reason: string
+          p_fee_cents: number
+          p_invoice_id: string
+          p_method: Database["public"]["Enums"]["payment_method"]
+          p_net_cents: number
+          p_payment_intent_id: string
+          p_refunds: Json
+          p_session_id: string
+          p_status: Database["public"]["Enums"]["payment_status"]
+          p_surcharge_cents: number
+        }
+        Returns: string
       }
       auth_company_id: { Args: never; Returns: string }
       auth_user_role: { Args: never; Returns: string }
@@ -2257,6 +2529,51 @@ export type Database = {
       purge_invoice: { Args: { p_id: string }; Returns: number }
       purge_share_link: { Args: { p_share_link_id: string }; Returns: number }
       purge_signatures: { Args: { p_document_id: string }; Returns: number }
+      recompute_invoice_payments: {
+        Args: { p_invoice_id: string }
+        Returns: {
+          amount_paid_cents: number
+          balance_cents: number | null
+          billed_before_cents: number | null
+          company_id: string
+          contract_total_cents: number | null
+          created_at: string
+          created_by: string | null
+          credited_cents: number
+          credits_invoice_id: string | null
+          due_date: string | null
+          estimate_id: string | null
+          id: string
+          issue_date: string | null
+          issued_at: string | null
+          kind: Database["public"]["Enums"]["invoice_kind"]
+          last_reminded_at: string | null
+          notes: string | null
+          number: number | null
+          number_text: string | null
+          pdf_document_id: string | null
+          project_id: string
+          status: Database["public"]["Enums"]["invoice_status"]
+          subtotal_cents: number
+          tax_portion_cents: number
+          terms: string | null
+          title: string
+          total_cents: number
+          updated_at: string
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
+          write_off_reason: string | null
+          written_off_at: string | null
+          written_off_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "invoice"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       record_document: {
         Args: {
           p_actor?: string
@@ -2287,6 +2604,92 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "document"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      record_offline_payment: {
+        Args: {
+          p_actor: string
+          p_amount: number
+          p_company_id: string
+          p_invoice_id: string
+          p_method: Database["public"]["Enums"]["payment_method"]
+          p_received_on: string
+          p_reference: string
+        }
+        Returns: {
+          amount_cents: number
+          company_id: string
+          created_at: string
+          failed_at: string | null
+          failure_reason: string | null
+          fee_cents: number | null
+          id: string
+          invoice_id: string
+          method: Database["public"]["Enums"]["payment_method"]
+          net_cents: number | null
+          paid_at: string | null
+          raw_event_id: string | null
+          receipt_document_id: string | null
+          received_on: string | null
+          recorded_by: string | null
+          reference: string | null
+          refunded_cents: number
+          source: string
+          status: Database["public"]["Enums"]["payment_status"]
+          stripe_balance_transaction_id: string | null
+          stripe_charge_id: string | null
+          stripe_checkout_session_id: string | null
+          stripe_payment_intent_id: string | null
+          surcharge_cents: number
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "payment"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      record_offline_refund: {
+        Args: {
+          p_actor: string
+          p_amount: number
+          p_company_id: string
+          p_payment_id: string
+          p_reason: string
+        }
+        Returns: {
+          amount_cents: number
+          company_id: string
+          created_at: string
+          failed_at: string | null
+          failure_reason: string | null
+          fee_cents: number | null
+          id: string
+          invoice_id: string
+          method: Database["public"]["Enums"]["payment_method"]
+          net_cents: number | null
+          paid_at: string | null
+          raw_event_id: string | null
+          receipt_document_id: string | null
+          received_on: string | null
+          recorded_by: string | null
+          reference: string | null
+          refunded_cents: number
+          source: string
+          status: Database["public"]["Enums"]["payment_status"]
+          stripe_balance_transaction_id: string | null
+          stripe_charge_id: string | null
+          stripe_checkout_session_id: string | null
+          stripe_payment_intent_id: string | null
+          surcharge_cents: number
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "payment"
           isOneToOne: true
           isSetofReturn: false
         }
@@ -2513,6 +2916,14 @@ export type Database = {
         | "paid"
         | "void"
         | "written_off"
+      payment_method:
+        | "card"
+        | "ach"
+        | "check"
+        | "cash"
+        | "card_external"
+        | "other"
+      payment_status: "pending" | "succeeded" | "failed" | "canceled"
       project_status:
         | "lead"
         | "estimating"
@@ -2708,6 +3119,15 @@ export const Constants = {
         "void",
         "written_off",
       ],
+      payment_method: [
+        "card",
+        "ach",
+        "check",
+        "cash",
+        "card_external",
+        "other",
+      ],
+      payment_status: ["pending", "succeeded", "failed", "canceled"],
       project_status: [
         "lead",
         "estimating",

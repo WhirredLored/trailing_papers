@@ -25,7 +25,7 @@
 import { randomBytes } from 'node:crypto'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/supabase'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 // ─── env guards ──────────────────────────────────────────────────────────────
 // These tests require a real Supabase project. Skip in CI unless the env is set.
@@ -36,6 +36,9 @@ const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
 if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
   console.warn('[isolation.test] Skipping — Supabase env vars not set.')
 } else {
+  // 70+ round trips to the live project, run alongside every other live suite:
+  // a single slow response must read as slow, not as a failed isolation check.
+  vi.setConfig({ testTimeout: 30_000 })
   // ─── clients ───────────────────────────────────────────────────────────────
   const admin = createClient<Database>(SUPABASE_URL, SERVICE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -325,6 +328,36 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
       })
       expect(irErr, `${label} invoice_reminder insert: ${irErr?.message}`).toBeNull()
 
+      // C14. A payment account row, an offline payment and a refund on it.
+      const { error: cpaErr } = await admin.from('company_payment_account').insert({
+        company_id: companyId,
+        stripe_account_id: `acct_ISO${label}${Date.now()}`,
+        status: 'active',
+      })
+      expect(cpaErr, `${label} company_payment_account insert: ${cpaErr?.message}`).toBeNull()
+      const { data: pay, error: payErr } = await admin
+        .from('payment')
+        .insert({
+          company_id: companyId,
+          invoice_id: inv!.id,
+          method: 'check',
+          status: 'succeeded',
+          source: 'offline',
+          amount_cents: 500,
+          reference: `Isolation ${label} check`,
+        })
+        .select('id')
+        .single()
+      expect(payErr, `${label} payment insert: ${payErr?.message}`).toBeNull()
+      const { error: refundErr } = await admin.from('payment_refund').insert({
+        company_id: companyId,
+        payment_id: pay!.id,
+        amount_cents: 100,
+        reason: `Isolation ${label} refund`,
+        status: 'succeeded',
+      })
+      expect(refundErr, `${label} payment_refund insert: ${refundErr?.message}`).toBeNull()
+
       if (label === 'A') {
         documentAId = doc!.id
         shareLinkAId = link!.id
@@ -394,6 +427,7 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
     // and companies or both deletes fail silently and leak test data.
     for (const companyId of [companyAId, companyBId]) {
       if (!companyId) continue
+      await admin.from('company_payment_account').delete().eq('company_id', companyId)
       await admin.from('estimate_line').delete().eq('company_id', companyId)
       await admin.from('estimate').delete().eq('company_id', companyId)
       await admin.from('catalog_item').delete().eq('company_id', companyId)
@@ -847,4 +881,67 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
       })
     })
   }
+  // ─── C14: payment, payment_refund, company_payment_account ────────────────
+  for (const [table, column, ids] of [
+    ['payment', 'invoice_id', () => [invoiceAId, invoiceBId]],
+    ['company_payment_account', 'company_id', () => [companyAId, companyBId]],
+  ] as const) {
+    describe(`${table} table — cross-tenant isolation`, () => {
+      it(`user A can read company A ${table} rows`, async () => {
+        const { data, error } = await clientA.from(table).select('company_id').filter(column, 'eq', ids()[0])
+        expect(error).toBeNull()
+        expect(data?.length).toBeGreaterThan(0)
+        data!.forEach((row) => expect(row.company_id).toBe(companyAId))
+      })
+
+      it(`user A cannot read company B ${table} rows`, async () => {
+        const { data, error } = await clientA.from(table).select('company_id').filter(column, 'eq', ids()[1])
+        expect(error).toBeNull()
+        expect(data).toHaveLength(0)
+      })
+
+      it(`user B cannot read company A ${table} rows`, async () => {
+        const { data, error } = await clientB.from(table).select('company_id').filter(column, 'eq', ids()[0])
+        expect(error).toBeNull()
+        expect(data).toHaveLength(0)
+      })
+    })
+  }
+
+  describe('payment_refund and payment writes — cross-tenant isolation', () => {
+    it('user A sees only company A refunds', async () => {
+      const { data, error } = await clientA.from('payment_refund').select('company_id, reason')
+      expect(error).toBeNull()
+      expect(data?.length).toBeGreaterThan(0)
+      data!.forEach((row) => expect(row.company_id).toBe(companyAId))
+    })
+
+    it('user B cannot see company A refunds', async () => {
+      const { data } = await clientB.from('payment_refund').select('company_id').eq('company_id', companyAId)
+      expect(data).toHaveLength(0)
+    })
+
+    it('an authenticated user cannot insert a payment, even for their own company', async () => {
+      const { error } = await clientA.from('payment').insert({
+        company_id: companyAId,
+        invoice_id: invoiceAId,
+        method: 'cash',
+        status: 'succeeded',
+        source: 'offline',
+        amount_cents: 1,
+      })
+      expect(error).not.toBeNull()
+    })
+
+    it('an owner cannot rewrite their Stripe account id from the browser', async () => {
+      await clientA.from('company_payment_account').update({ stripe_account_id: 'acct_HIJACK' }).eq('company_id', companyAId)
+      const { data } = await clientA.from('company_payment_account').select('stripe_account_id').eq('company_id', companyAId).single()
+      expect(data!.stripe_account_id).not.toBe('acct_HIJACK')
+    })
+
+    it('processed Stripe events are not readable by any tenant', async () => {
+      const { data } = await clientA.from('processed_stripe_event').select('*').limit(1)
+      expect(data ?? []).toHaveLength(0)
+    })
+  })
 }

@@ -2498,3 +2498,49 @@ html {
   font-size: 0.82rem;
   white-space: normal;
 }
+
+/* ─── Pay now (C14) ──────────────────────────────────────────────────────── */
+.share-pay {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 0.85rem 1rem;
+  font-size: 0.9rem;
+}
+.share-pay p {
+  margin: 0 0 0.6rem;
+}
+.share-pay-options {
+  display: grid;
+  gap: 0.75rem;
+}
+@media (min-width: 36rem) {
+  .share-pay-options {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.share-pay-options form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.share-pay-options button {
+  min-height: 3rem;
+  width: 100%;
+}
+.share-pay-options small {
+  color: #475569;
+  line-height: 1.35;
+}
+.share-pay-note {
+  padding: 0.6rem 0.8rem;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 0.5rem;
+}
+.share-pay-error {
+  padding: 0.6rem 0.8rem;
+  background: #fee2e2;
+  border: 1px solid #fecaca;
+  border-radius: 0.5rem;
+  color: #991b1b;
+}
