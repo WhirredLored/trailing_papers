@@ -23,6 +23,7 @@ import { createInvoiceDraft, issueInvoice } from './invoice-server'
 import {
   handleStripeEvent,
   issueReceipt,
+  payOptionsForDocument,
   recordOfflinePayment,
   refundPayment,
   type StripeDeps,
@@ -360,6 +361,51 @@ if (!SUPABASE_URL || !SERVICE_KEY) {
         amount_paid_cents: 0,
         balance_cents: 100_000,
       })
+    })
+
+    it('withholds pay-now while an ACH payment is clearing, and restores it if the payment fails', async () => {
+      // Found in the real Stripe test run: the page still offered "Pay" during
+      // processing, inviting a second payment.
+      const inv = await openInvoice()
+      const { data: row } = await admin
+        .from('invoice')
+        .select('pdf_document_id')
+        .eq('id', inv.id)
+        .single()
+      const opts = () =>
+        payOptionsForDocument(admin, {
+          companyId: t.A!.companyId,
+          documentId: row!.pdf_document_id!,
+        })
+      const before = await opts()
+      await handleStripeEvent(
+        admin,
+        evt(
+          E('ach_hold_p'),
+          'payment_intent.processing',
+          pi('pi_ach_hold', inv.id, 100_000, 'ach', { status: 'processing' }),
+        ),
+        deps,
+      )
+      const during = await opts()
+      expect(during?.payable).toBe(false)
+      expect(during?.reason).toMatch(/processing/i)
+      await handleStripeEvent(
+        admin,
+        evt(
+          E('ach_hold_f'),
+          'payment_intent.payment_failed',
+          pi('pi_ach_hold', inv.id, 100_000, 'ach', {
+            status: 'requires_payment_method',
+            last_payment_error: { message: 'Insufficient funds' },
+          }),
+        ),
+        deps,
+      )
+      const after = await opts()
+      // Back to exactly what it was before the bank payment (payable whenever Stripe is configured here).
+      expect(after?.payable).toBe(before?.payable)
+      expect(after?.reason).toBe(before?.reason)
     })
 
     it('an ACH return after success reverts the invoice exactly', async () => {

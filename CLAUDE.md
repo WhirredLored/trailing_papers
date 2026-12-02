@@ -105,8 +105,8 @@ and all three storage buckets exist: `documents` private, 25 MB, `application/pd
 
 **The M1 tenancy gate is green.** With `SUPABASE_SERVICE_ROLE_KEY` set on the cloud environment,
 the live suites collect and pass: `test:isolation` 70, `test:estimates` 20, `test:documents` 12,
-`test:signatures` 19, `test:change-orders` 15, `test:invoices` 12, `test:payments` 15, and a full run is `23 passed (23)`
-files / 465 tests. A container without
+`test:signatures` 19, `test:change-orders` 15, `test:invoices` 12, `test:payments` 16, and a full run is `23 passed (23)`
+files / 466 tests. A container without
 that key reports the live suites as failed _files_ — that is the credentials guard, not a
 regression, and the file count is the tell.
 
@@ -141,9 +141,11 @@ What remains:
 - **C11 email has never been sent.** `EMAIL_API_KEY` / `EMAIL_FROM_ADDRESS` (Resend) are empty
   locally, so every signature records `email.not_configured`. The M3 gate needs a real key, a
   verified sender domain, and a real phone signing a real estimate.
-- **Payments (C14) have never touched real Stripe.** All three Stripe env vars are empty. The
-  ledger is proven live with Stripe-shaped events; a test-mode card + ACH run (with `stripe listen
-  --forward-connect-to`) is still owed. `invoice.amount_paid_cents` is written ONLY by
+- **Payments (C14) are verified in Stripe test mode** (card, ACH success, ACH delayed failure,
+  duplicate redelivery) through `stripe listen --forward-connect-to localhost:3000/api/stripe/webhook`
+  on the PaperTrail sandbox. If webhooks fail signature checks after a CLI re-login, the CLI's
+  secret changed: compare `stripe listen --print-secret` with `STRIPE_WEBHOOK_SECRET`. Real Stripe
+  refunds are still untested. `invoice.amount_paid_cents` is written ONLY by
   `recompute_invoice_payments()` — the trigger refuses anything else.
 - **Invoicing (C13) is in contract dollars**: the final invoice is contract − billed, and
   `issue_invoice()` refuses anything past the contract. Never compute a contract invoice's amount in

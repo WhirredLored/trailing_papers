@@ -66,6 +66,9 @@ export function accountStatusFrom(
   >,
 ): AccountStatus {
   if (acct.charges_enabled && acct.payouts_enabled) return 'active'
+  // Stripe still checking what was submitted is not a restriction — it is a
+  // wait (seen in the sandbox right after onboarding).
+  if (acct.requirements?.disabled_reason === 'requirements.pending_verification') return 'pending'
   if (acct.requirements?.disabled_reason && acct.details_submitted) return 'restricted'
   if (acct.details_submitted && (acct.requirements?.past_due?.length ?? 0) > 0) return 'restricted'
   return 'pending'
@@ -221,6 +224,15 @@ export interface PayOptions {
 }
 
 /** What the public invoice page may offer. */
+async function hasPendingPayment(db: Db, invoiceId: string): Promise<boolean> {
+  const { count } = await db
+    .from('payment')
+    .select('id', { count: 'exact', head: true })
+    .eq('invoice_id', invoiceId)
+    .eq('status', 'pending')
+  return (count ?? 0) > 0
+}
+
 export async function payOptionsForDocument(
   db: Db,
   params: { companyId: string; documentId: string },
@@ -246,7 +258,14 @@ export async function payOptionsForDocument(
     reason = 'This invoice is paid in full. Thank you.'
   else if (!['issued', 'partially_paid'].includes(inv.status))
     reason = `This invoice is ${inv.status.replace('_', ' ')}.`
-  else if (!stripeConfigured() || acct.status !== 'active' || !acct.charges_enabled) {
+  else if (await hasPendingPayment(db, doc.related_id)) {
+    // Found in the Stripe test run: an ACH payment clears over days, and until
+    // it does the invoice still shows a balance — so the page offered "Pay"
+    // again and a client could easily pay twice. Pay-now is withheld (here and,
+    // through this function, in createCheckoutForToken) while one is clearing.
+    reason =
+      'A bank payment on this invoice is processing. Bank (ACH) payments take 3–5 business days to clear; you don’t need to pay again.'
+  } else if (!stripeConfigured() || acct.status !== 'active' || !acct.charges_enabled) {
     reason =
       'Online payment is not set up for this contractor yet. Please pay by check or contact them.'
   }

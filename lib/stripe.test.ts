@@ -107,6 +107,13 @@ describe('Connect account status', () => {
     expect(
       accountStatusFrom({
         ...base,
+        details_submitted: true,
+        requirements: { disabled_reason: 'requirements.pending_verification' },
+      }),
+    ).toBe('pending')
+    expect(
+      accountStatusFrom({
+        ...base,
         charges_enabled: true,
         payouts_enabled: true,
         details_submitted: true,

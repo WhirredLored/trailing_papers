@@ -1495,3 +1495,53 @@ NOT VERIFIED / NEEDS A HUMAN — this commit's acceptance is only partly met wit
   links and the webhook route end to end have only been typechecked and unit-tested at the signature
   layer — never against Stripe.
 - Receipt emails not delivered (no Resend key).
+
+## C14 follow-up — verified against real Stripe test mode; two fixes it found
+
+The previous entry's "NOT VERIFIED — no real Stripe test-mode payment has run" is now closed.
+
+SETUP (by the user): Stripe sandbox "PaperTrail" (`acct_1UhSoF…`) with Connect enabled; test keys in
+`.env.local`; Stripe CLI logged into the same sandbox. A test connected **Standard** account
+(`acct_1UhT6Q…`) was created by the app's own "Connect Stripe" button and onboarded by the user on
+Stripe's hosted page (identity fields are the user's to enter). Stripe then reported charges and
+payouts enabled, nothing due, card and ACH capabilities active, and the app showed **Active**.
+
+VERIFIED (observed, Stripe test mode end to end — Checkout → Stripe → `stripe listen` → signed
+webhook → ledger):
+- **Card**: $1,860.00 on INV-0001 with test card 4242… → `payment_intent.succeeded` → invoice
+  **paid**; **fee $54.24 / net $1,805.76 read from the real balance transaction** (`txn_3Ui1cs…`,
+  = 2.9% + 30¢); RCP- receipt generated. Resending the same event three times (two arriving in the
+  same second) → all answered 200, still **one payment row, one applied event, paid once**.
+- **ACH success**: $500.00 on INV-0002 via Stripe's test bank ("Success" account) →
+  `processing` (applied as pending; invoice untouched) → `succeeded` 13 s later → **paid**;
+  **fee $4.00 / net $496.00** from the balance transaction (= 0.8%).
+- **ACH delayed failure**: $250.00 on INV-0003 via the "Insufficient Funds" test account →
+  `processing` → `payment_failed` + `charge.failed` 12 s later → payment **failed**, invoice still
+  **issued with $250.00 owed**; every webhook answered 200 and applied once.
+- Non-payment Connect events (capability/person/financial-connections updates) are recorded as
+  ignored; `account.updated` keeps the stored status current.
+
+FOUND AND FIXED:
+1. **Double-pay risk**: while an ACH payment was clearing, the client page still showed the balance
+   and both Pay buttons. `payOptionsForDocument()` now withholds pay-now (and with it
+   `createCheckoutForToken`) while a payment is pending, with a plain "processing, no need to pay
+   again" message; a failure restores it. New live test.
+2. **Status label**: an account Stripe was still verifying showed "Restricted"; it now shows
+   "Pending". Unit-tested.
+
+ALSO OBSERVED, NOT CHANGED (recorded in DECISIONS): Stripe Checkout shows Link's "Bank" and "Klarna"
+options under the card button even though the session asks for `card` only — they come from Link on
+the connected account. A client who chose them would be recorded as a card payment.
+
+OPERATIONAL NOTES:
+- The `stripe listen` signing secret changes when the CLI logs in again; `.env.local`'s
+  `STRIPE_WEBHOOK_SECRET` had gone stale and was updated (backup kept outside the repo). If webhooks
+  start failing signature checks after a re-login, compare `stripe listen --print-secret` with it.
+- The listener only forwards while it runs; events from while it was down are still in Stripe and can
+  be replayed with `stripe events resend <evt> --account <acct>`.
+
+`build` 0, `lint` 0, `typecheck` 0, `test` **23 files / 466 passed**. Fixture tenant torn down
+(no failures). Service-role key and Stripe secret key appear 0 times in `.next/static`.
+
+STILL NEEDS A HUMAN: real Stripe refunds (`charge.refunded`) have only run as Stripe-shaped events,
+not from the dashboard; receipt and reminder emails are not delivered (no Resend key).
