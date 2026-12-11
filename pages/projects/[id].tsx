@@ -9,6 +9,7 @@ import { authHeaders } from '@/lib/supabase-browser'
 import { DRIFT_WARNING_BP, formatDriftBp, reasonLabel, type ContractPicture } from '@/lib/change-order'
 import WorkGateBanner, { type UnsignedChangeOrder } from '@/components/WorkGateBanner'
 import InvoicesPanel from '@/components/InvoicesPanel'
+import PhaseBoard from '@/components/PhaseBoard'
 
 type EstimateSummary = Pick<
   Tables<'estimate'>,
@@ -30,10 +31,12 @@ export default function ProjectDetailPage() {
 
   const [project, setProject] = useState<ProjectDetail | null>(null)
   const [canManage, setCanManage] = useState(false)
+  const [userId, setUserId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState<'overview' | 'estimate' | 'photos' | 'money'>(
-    'overview',
-  )
+  // C15: phases and hours are the field view, so a project opens on them.
+  const [activeTab, setActiveTab] = useState<
+    'overview' | 'phases' | 'estimate' | 'photos' | 'money'
+  >('phases')
 
   const fetchProject = useCallback(async () => {
     const supabase = getBrowserClient()
@@ -43,6 +46,7 @@ export default function ProjectDetailPage() {
     if (!session) return
     const role = session.user?.app_metadata?.role
     setCanManage(role === 'owner' || role === 'admin')
+    setUserId(session.user?.id ?? null)
 
     const res = await fetch(`/api/project/${id}`, {
       headers: { Authorization: `Bearer ${session.access_token}` },
@@ -108,6 +112,14 @@ export default function ProjectDetailPage() {
           </button>
           <button
             role="tab"
+            aria-selected={activeTab === 'phases'}
+            className={`tab-btn${activeTab === 'phases' ? ' tab-btn--active' : ''}`}
+            onClick={() => setActiveTab('phases')}
+          >
+            Phases &amp; hours
+          </button>
+          <button
+            role="tab"
             aria-selected={activeTab === 'estimate'}
             className={`tab-btn${activeTab === 'estimate' ? ' tab-btn--active' : ''}`}
             onClick={() => setActiveTab('estimate')}
@@ -154,6 +166,10 @@ export default function ProjectDetailPage() {
                 More fields will be added in future commits.
               </p>
             </div>
+          )}
+
+          {activeTab === 'phases' && (
+            <PhaseBoard projectId={project.id} canManage={canManage} currentUserId={userId} />
           )}
 
           {activeTab === 'estimate' && <EstimatesTab projectId={project.id} />}

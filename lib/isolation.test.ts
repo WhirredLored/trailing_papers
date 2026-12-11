@@ -65,6 +65,10 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
   let changeOrderBId: string
   let invoiceAId: string
   let invoiceBId: string
+  let phaseAId: string
+  let phaseBId: string
+  let templateAId: string
+  let templateBId: string
   const EMAIL_A = `test-isolation-a-${Date.now()}@papertrail.test`
   const EMAIL_B = `test-isolation-b-${Date.now()}@papertrail.test`
   const PASSWORD = 'Test1234!'
@@ -182,16 +186,20 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
         .single()
       expect(estErr, `${label} estimate insert: ${estErr?.message}`).toBeNull()
 
-      const { error: elErr } = await admin.from('estimate_line').insert({
-        estimate_id: est!.id,
-        company_id: companyId,
-        sort_order: 0,
-        description: `Isolation ${label} Line`,
-        quantity: 1,
-        unit_price_cents: 12345,
-        unit_cost_cents: 10000,
-        created_by: userId,
-      })
+      const { data: estLine, error: elErr } = await admin
+        .from('estimate_line')
+        .insert({
+          estimate_id: est!.id,
+          company_id: companyId,
+          sort_order: 0,
+          description: `Isolation ${label} Line`,
+          quantity: 1,
+          unit_price_cents: 12345,
+          unit_cost_cents: 10000,
+          created_by: userId,
+        })
+        .select('id')
+        .single()
       expect(elErr, `${label} estimate_line insert: ${elErr?.message}`).toBeNull()
 
       // C09/C10. related_id carries no FK (see the migration's own comment), so a
@@ -358,7 +366,47 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
       })
       expect(refundErr, `${label} payment_refund insert: ${refundErr?.message}`).toBeNull()
 
+      // C15. A template with one item, a phase, an estimate-line assignment and a
+      // finished time entry — all inserted directly: RLS is under test here, the
+      // server paths are covered by lib/phase-db.test.ts.
+      const { data: tpl, error: tplErr } = await admin
+        .from('phase_template')
+        .insert({ company_id: companyId, name: `Isolation ${label} template`, created_by: userId })
+        .select('id')
+        .single()
+      expect(tplErr, `${label} phase_template insert: ${tplErr?.message}`).toBeNull()
+      const { error: tiErr } = await admin.from('phase_template_item').insert({
+        template_id: tpl!.id,
+        company_id: companyId,
+        name: `Isolation ${label} step`,
+      })
+      expect(tiErr, `${label} phase_template_item insert: ${tiErr?.message}`).toBeNull()
+      const { data: phase, error: phErr } = await admin
+        .from('phase')
+        .insert({ company_id: companyId, project_id: pj!.id, name: `Isolation ${label} phase` })
+        .select('id')
+        .single()
+      expect(phErr, `${label} phase insert: ${phErr?.message}`).toBeNull()
+      const { error: pelErr } = await admin.from('phase_estimate_line').insert({
+        estimate_line_id: estLine!.id,
+        phase_id: phase!.id,
+        company_id: companyId,
+      })
+      expect(pelErr, `${label} phase_estimate_line insert: ${pelErr?.message}`).toBeNull()
+      const { error: teErr } = await admin.from('time_entry').insert({
+        company_id: companyId,
+        project_id: pj!.id,
+        phase_id: phase!.id,
+        user_id: userId,
+        started_at: new Date(Date.now() - 7_200_000).toISOString(),
+        ended_at: new Date(Date.now() - 3_600_000).toISOString(),
+        source: 'manual',
+      })
+      expect(teErr, `${label} time_entry insert: ${teErr?.message}`).toBeNull()
+
       if (label === 'A') {
+        phaseAId = phase!.id
+        templateAId = tpl!.id
         documentAId = doc!.id
         shareLinkAId = link!.id
         signatureAId = sig!.id
@@ -366,6 +414,8 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
         changeOrderAId = co!.id
         invoiceAId = inv!.id
       } else {
+        phaseBId = phase!.id
+        templateBId = tpl!.id
         documentBId = doc!.id
         shareLinkBId = link!.id
         signatureBId = sig!.id
@@ -428,6 +478,14 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
     for (const companyId of [companyAId, companyBId]) {
       if (!companyId) continue
       await admin.from('company_payment_account').delete().eq('company_id', companyId)
+      // C15: time entries reference the user and the project, phases the project.
+      const { data: projects } = await admin
+        .from('project')
+        .select('id')
+        .eq('company_id', companyId)
+      for (const p of projects ?? [])
+        await admin.rpc('purge_project_phases', { p_project_id: p.id })
+      await admin.from('phase_template').delete().eq('company_id', companyId)
       await admin.from('estimate_line').delete().eq('company_id', companyId)
       await admin.from('estimate').delete().eq('company_id', companyId)
       await admin.from('catalog_item').delete().eq('company_id', companyId)
@@ -942,6 +1000,73 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
     it('processed Stripe events are not readable by any tenant', async () => {
       const { data } = await clientA.from('processed_stripe_event').select('*').limit(1)
       expect(data ?? []).toHaveLength(0)
+    })
+  })
+
+  // ─── C15: phase_template, phase_template_item, phase, phase_estimate_line, time_entry
+  for (const [table, column, ids] of [
+    ['phase_template', 'id', () => [templateAId, templateBId]],
+    ['phase_template_item', 'template_id', () => [templateAId, templateBId]],
+    ['phase', 'id', () => [phaseAId, phaseBId]],
+    ['phase_estimate_line', 'phase_id', () => [phaseAId, phaseBId]],
+    ['time_entry', 'phase_id', () => [phaseAId, phaseBId]],
+  ] as const) {
+    describe(`${table} table — cross-tenant isolation`, () => {
+      it(`user A can read company A ${table} rows`, async () => {
+        const { data, error } = await clientA
+          .from(table)
+          .select('company_id')
+          .filter(column, 'eq', ids()[0])
+        expect(error).toBeNull()
+        expect(data?.length).toBeGreaterThan(0)
+        data!.forEach((row) => expect(row.company_id).toBe(companyAId))
+      })
+
+      it(`user A cannot read company B ${table} rows`, async () => {
+        const { data, error } = await clientA
+          .from(table)
+          .select('company_id')
+          .filter(column, 'eq', ids()[1])
+        expect(error).toBeNull()
+        expect(data).toHaveLength(0)
+      })
+
+      it(`user B cannot read company A ${table} rows`, async () => {
+        const { data, error } = await clientB
+          .from(table)
+          .select('company_id')
+          .filter(column, 'eq', ids()[0])
+        expect(error).toBeNull()
+        expect(data).toHaveLength(0)
+      })
+    })
+  }
+
+  describe('phase and time writes — server only', () => {
+    it('an authenticated user cannot log time directly, even for their own company', async () => {
+      const { error } = await clientA.from('time_entry').insert({
+        company_id: companyAId,
+        project_id: (await clientA.from('phase').select('project_id').eq('id', phaseAId).single())
+          .data!.project_id,
+        phase_id: phaseAId,
+        user_id: userAId,
+        started_at: new Date(Date.now() - 600_000).toISOString(),
+        ended_at: new Date().toISOString(),
+        source: 'manual',
+      })
+      expect(error).not.toBeNull()
+    })
+
+    it("user B cannot rename company A's phase", async () => {
+      await clientB.from('phase').update({ name: 'hacked by B' }).eq('id', phaseAId)
+      const { data } = await admin.from('phase').select('name').eq('id', phaseAId).single()
+      expect(data!.name).toBe('Isolation A phase')
+    })
+
+    it('an owner cannot rewrite their own phase from the browser either', async () => {
+      await clientA.from('phase').update({ name: 'browser write' }).eq('id', phaseAId)
+      const { data } = await admin.from('phase').select('name').eq('id', phaseAId).single()
+      expect(data!.name).toBe('Isolation A phase')
     })
   })
 }

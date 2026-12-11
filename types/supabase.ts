@@ -1614,6 +1614,216 @@ export type Database = {
           },
         ]
       }
+      phase: {
+        Row: {
+          company_id: string
+          completed_at: string | null
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          estimated_hours: number | null
+          hours_from_estimate: boolean
+          id: string
+          name: string
+          notes: string | null
+          project_id: string
+          scheduled_date: string | null
+          sort_order: number
+          source_template_id: string | null
+          status: Database["public"]["Enums"]["phase_status"]
+          updated_at: string
+        }
+        Insert: {
+          company_id: string
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          estimated_hours?: number | null
+          hours_from_estimate?: boolean
+          id?: string
+          name: string
+          notes?: string | null
+          project_id: string
+          scheduled_date?: string | null
+          sort_order?: number
+          source_template_id?: string | null
+          status?: Database["public"]["Enums"]["phase_status"]
+          updated_at?: string
+        }
+        Update: {
+          company_id?: string
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          estimated_hours?: number | null
+          hours_from_estimate?: boolean
+          id?: string
+          name?: string
+          notes?: string | null
+          project_id?: string
+          scheduled_date?: string | null
+          sort_order?: number
+          source_template_id?: string | null
+          status?: Database["public"]["Enums"]["phase_status"]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "phase_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "phase_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "project"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      phase_estimate_line: {
+        Row: {
+          company_id: string
+          created_at: string
+          created_by: string | null
+          estimate_line_id: string
+          phase_id: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          estimate_line_id: string
+          phase_id: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          estimate_line_id?: string
+          phase_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "phase_estimate_line_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "phase_estimate_line_estimate_line_id_fkey"
+            columns: ["estimate_line_id"]
+            isOneToOne: true
+            referencedRelation: "estimate_line"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "phase_estimate_line_phase_id_fkey"
+            columns: ["phase_id"]
+            isOneToOne: false
+            referencedRelation: "phase"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      phase_template: {
+        Row: {
+          company_id: string
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          id: string
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          id?: string
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          id?: string
+          name?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "phase_template_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      phase_template_item: {
+        Row: {
+          company_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+          sort_order: number
+          template_id: string
+          updated_at: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name: string
+          sort_order?: number
+          template_id: string
+          updated_at?: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name?: string
+          sort_order?: number
+          template_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "phase_template_item_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "phase_template_item_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "phase_template"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       processed_stripe_event: {
         Row: {
           company_id: string | null
@@ -2020,6 +2230,85 @@ export type Database = {
           },
         ]
       }
+      time_entry: {
+        Row: {
+          company_id: string
+          created_at: string
+          created_by: string | null
+          created_offline: boolean
+          deleted_at: string | null
+          deleted_by: string | null
+          duration_minutes: number | null
+          ended_at: string | null
+          id: string
+          note: string | null
+          phase_id: string
+          project_id: string
+          source: Database["public"]["Enums"]["time_entry_source"]
+          started_at: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          created_offline?: boolean
+          deleted_at?: string | null
+          deleted_by?: string | null
+          duration_minutes?: never
+          ended_at?: string | null
+          id?: string
+          note?: string | null
+          phase_id: string
+          project_id: string
+          source: Database["public"]["Enums"]["time_entry_source"]
+          started_at: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          created_offline?: boolean
+          deleted_at?: string | null
+          deleted_by?: string | null
+          duration_minutes?: never
+          ended_at?: string | null
+          id?: string
+          note?: string | null
+          phase_id?: string
+          project_id?: string
+          source?: Database["public"]["Enums"]["time_entry_source"]
+          started_at?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "time_entry_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "time_entry_phase_fk"
+            columns: ["phase_id", "project_id", "company_id"]
+            isOneToOne: false
+            referencedRelation: "phase"
+            referencedColumns: ["id", "project_id", "company_id"]
+          },
+          {
+            foreignKeyName: "time_entry_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "project"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -2031,6 +2320,39 @@ export type Database = {
           p_kind: Database["public"]["Enums"]["document_kind"]
         }
         Returns: number
+      }
+      apply_phase_template: {
+        Args: {
+          p_actor: string
+          p_company_id: string
+          p_project_id: string
+          p_template_id: string
+        }
+        Returns: {
+          company_id: string
+          completed_at: string | null
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          estimated_hours: number | null
+          hours_from_estimate: boolean
+          id: string
+          name: string
+          notes: string | null
+          project_id: string
+          scheduled_date: string | null
+          sort_order: number
+          source_template_id: string | null
+          status: Database["public"]["Enums"]["phase_status"]
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "phase"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       apply_stripe_payment_event: {
         Args: {
@@ -2314,6 +2636,20 @@ export type Database = {
         }
         Returns: string
       }
+      ensure_default_phase_template: {
+        Args: { p_actor: string; p_company_id: string }
+        Returns: string
+      }
+      estimate_line_hours: {
+        Args: {
+          p_is_optional: boolean
+          p_is_selected: boolean
+          p_kind: Database["public"]["Enums"]["catalog_item_kind"]
+          p_quantity: number
+          p_unit: Database["public"]["Enums"]["catalog_item_unit"]
+        }
+        Returns: number
+      }
       issue_change_order: {
         Args: {
           p_actor: string
@@ -2527,6 +2863,7 @@ export type Database = {
       purge_company_audit: { Args: { p_company_id: string }; Returns: number }
       purge_document: { Args: { p_document_id: string }; Returns: number }
       purge_invoice: { Args: { p_id: string }; Returns: number }
+      purge_project_phases: { Args: { p_project_id: string }; Returns: number }
       purge_share_link: { Args: { p_share_link_id: string }; Returns: number }
       purge_signatures: { Args: { p_document_id: string }; Returns: number }
       recompute_invoice_payments: {
@@ -2573,6 +2910,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      recompute_phase_estimates: {
+        Args: { p_company_id: string; p_project_id: string }
+        Returns: undefined
       }
       record_document: {
         Args: {
@@ -2861,6 +3202,52 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      set_phase_estimate_lines: {
+        Args: {
+          p_actor: string
+          p_assignments: Json
+          p_company_id: string
+          p_project_id: string
+        }
+        Returns: number
+      }
+      start_phase_timer: {
+        Args: {
+          p_company_id: string
+          p_created_offline?: boolean
+          p_note: string
+          p_phase_id: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
+      stop_phase_timer: {
+        Args: { p_company_id: string; p_user_id: string }
+        Returns: {
+          company_id: string
+          created_at: string
+          created_by: string | null
+          created_offline: boolean
+          deleted_at: string | null
+          deleted_by: string | null
+          duration_minutes: number | null
+          ended_at: string | null
+          id: string
+          note: string | null
+          phase_id: string
+          project_id: string
+          source: Database["public"]["Enums"]["time_entry_source"]
+          started_at: string
+          updated_at: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "time_entry"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
     }
     Enums: {
       amount_mode: "percent" | "fixed"
@@ -2924,6 +3311,7 @@ export type Database = {
         | "card_external"
         | "other"
       payment_status: "pending" | "succeeded" | "failed" | "canceled"
+      phase_status: "not_started" | "in_progress" | "blocked" | "complete"
       project_status:
         | "lead"
         | "estimating"
@@ -2936,6 +3324,7 @@ export type Database = {
       rounding_rule: "exact" | "up_to_unit" | "up_to_package"
       signature_method: "drawn" | "typed"
       signer_role: "client" | "contractor"
+      time_entry_source: "timer" | "manual"
       user_role: "owner" | "admin" | "crew"
     }
     CompositeTypes: {
@@ -3128,6 +3517,7 @@ export const Constants = {
         "other",
       ],
       payment_status: ["pending", "succeeded", "failed", "canceled"],
+      phase_status: ["not_started", "in_progress", "blocked", "complete"],
       project_status: [
         "lead",
         "estimating",
@@ -3141,6 +3531,7 @@ export const Constants = {
       rounding_rule: ["exact", "up_to_unit", "up_to_package"],
       signature_method: ["drawn", "typed"],
       signer_role: ["client", "contractor"],
+      time_entry_source: ["timer", "manual"],
       user_role: ["owner", "admin", "crew"],
     },
   },

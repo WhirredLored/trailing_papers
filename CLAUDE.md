@@ -98,15 +98,15 @@ answer matters (a hash check) must pass a `cacheNonce` — `loadVerifiedDocument
 
 ## Outstanding
 
-All twenty migrations are applied to the `Trailing_papers` project (ref `ocghrrsotgprgrbvgyel`),
+All twenty-two migrations are applied to the `Trailing_papers` project (ref `ocghrrsotgprgrbvgyel`),
 and all three storage buckets exist: `documents` private, 25 MB, `application/pdf` only;
 `signatures` private, 1 MB, `image/png` only; `change-order-photos` private, 10 MB, JPEG/PNG/WebP. The Supabase CLI now asks for confirmation before
 `db push --remote` to this project; from an agent that means asking the user, then `--yes`.
 
 **The M1 tenancy gate is green.** With `SUPABASE_SERVICE_ROLE_KEY` set on the cloud environment,
-the live suites collect and pass: `test:isolation` 70, `test:estimates` 20, `test:documents` 12,
-`test:signatures` 19, `test:change-orders` 15, `test:invoices` 12, `test:payments` 16, and a full run is `23 passed (23)`
-files / 466 tests. A container without
+the live suites collect and pass: `test:isolation` 88, `test:estimates` 20, `test:documents` 12,
+`test:signatures` 19, `test:change-orders` 15, `test:invoices` 12, `test:payments` 16, `test:phases` 25, and a full run is `25 passed (25)`
+files / 536 tests. A container without
 that key reports the live suites as failed _files_ — that is the credentials guard, not a
 regression, and the file count is the tell.
 
@@ -123,7 +123,9 @@ evidence tables: `purge_signatures(document_id)` and `purge_company_audit(compan
 before share links and documents can go, and C12's `purge_change_order(id)` must run before
 any of those (a change order references its document, its signature and its estimate). C13's
 `purge_invoice(id)` runs first of all — credit notes before the invoices they credit — and also
-clears that invoice's payments and refunds. Delete `company_payment_account` before the company. Never sign the demo tenant's real estimates to test —
+clears that invoice's payments and refunds. Delete `company_payment_account` before the company. C15's `purge_project_phases(project_id)` clears
+a project's phases and time entries (they pin the project, and time entries pin their user); delete
+`phase_template` rows (items cascade) before the company. Never sign the demo tenant's real estimates to test —
 a signature cannot be deleted outside those purge paths; seed a throwaway tenant instead.
 
 **C09 has been driven in a browser** and Storage is exercised in both directions: a logo
@@ -151,7 +153,10 @@ What remains:
   `issue_invoice()` refuses anything past the contract. Never compute a contract invoice's amount in
   the browser. Automated reminders are deliberately not built (manual only).
 - **C12's 30-second fast capture was timed by automation, not a person.** Time it on a real phone.
-  Phases/time entries (C15/C16) must call `acknowledgeWorkGate()` when unsigned change orders exist.
+  C15 does this for timer starts, manual time and phase status changes via `passWorkGate()`;
+  C16's photo sessions must do the same.
+- **C15's timers have only been driven in a headless phone-sized browser**, not on a real phone in
+  the field. Phases opens as the project's default tab.
 - **C11's certificate page has not been looked at**, only its decoded text checked — open a signed
   copy and inspect the last page.
 

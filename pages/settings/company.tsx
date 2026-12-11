@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { useState, useEffect, useRef, type FormEvent, type ChangeEvent } from 'react'
 import Head from 'next/head'
+import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { getBrowserClient } from '@/lib/supabase-browser'
 import PaymentSettings from '@/components/PaymentSettings'
@@ -269,6 +270,9 @@ export default function CompanySettingsPage() {
       <main className="settings-shell">
         <div className="settings-container">
           <h1 className="settings-title">Company Settings</h1>
+          <p className="field-hint">
+            <Link href="/settings/phases">Phase templates</Link> — your usual order of work.
+          </p>
 
           {/* Expiry warnings — always visible if within 30 days */}
           <ExpiryBadge label="Contractor license" dateStr={profile.license_expires_at} />

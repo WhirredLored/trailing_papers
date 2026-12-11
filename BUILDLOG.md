@@ -1545,3 +1545,51 @@ OPERATIONAL NOTES:
 
 STILL NEEDS A HUMAN: real Stripe refunds (`charge.refunded`) have only run as Stripe-shaped events,
 not from the dashboard; receipt and reminder emails are not delivered (no Resend key).
+
+## C15 — feat(field): project phases with templates, timers, and estimate-vs-actual hours
+
+BUILT
+- Migrations `20261208000000_phases.sql` (phase_template, phase_template_item, phase,
+  phase_estimate_line, time_entry; select-only RLS on all five; start/stop timer, apply template,
+  assign estimate lines, recompute hours, purge functions, all service-role only) and
+  `20261208000001_phase_hours_hour_unit_only.sql` (day-rate labor carries no hours, matching C08).
+  Both applied to the live project with the Supabase MCP server and their history rows recorded
+  under the repo versions. The default "Exterior siding" template was seeded for both existing
+  companies (demo → water barrier → backerboard → J-channel → siding → trim/soffit/fascia → cleanup).
+- `lib/phase.ts` (pure: hours, line→phase suggestion, variance, formatting, manual-time validation),
+  `lib/phase-server.ts`, routes under `/api/phase-template`, `/api/phase/[id]`,
+  `/api/project/[id]/phases`, `/api/project/[id]/phase-lines`, `/api/time-entry` (+ `/timer`, `/[id]`).
+- UI: "Phases & hours" tab (now the project default) with roll-up, sticky running clock, one big
+  Start/Stop/Switch per phase, manual entry, time log; `/projects/[id]/phase-hours` to assign estimate
+  lines; `/settings/phases` template editor (linked from company settings).
+- Work gate wired into timer starts, manual time and phase status changes.
+
+VERIFIED (observed)
+- `build` 0, `lint` 0, `typecheck` 0, `test` **25 files / 536 passed** (was 23 / 466): +27 unit
+  (`lib/phase.test.ts`, variance math incl. rounding and ±5% boundaries), +25 live
+  (`test:phases`), +18 isolation (`test:isolation` 70 → 88: all five new tables, both tenants seeded,
+  browser writes refused). Service-role key 0 times in `.next/static`.
+- Live suite covers: template seeds once and applies by copy (later template edit leaves the
+  project unchanged); suggestions only where unambiguous; assigned hours recomputed server-side
+  (Siding 20 h + 3 h = 23 h; day-rate and unselected optional lines 0 h); timers idempotent, switch
+  stops at the instant the next starts, the DB refuses a second running timer (23P01), a fresh
+  client reads the running timer back; overlap refused for the same person, allowed for another,
+  refused over a running timer; soft delete attributed and not repeatable; board variance equals
+  the arithmetic; unsigned change order → 409 → acknowledgement recorded with IP; company B
+  refused on every server path; a time entry cannot point at another project's phase (23503).
+- Driven in headless Chromium at Pixel 7 size against a throwaway tenant: template applied, clock
+  ticks, survives reload AND a brand-new browser context, "Switch to Demo / stops Siding", manual
+  entry listed, overlapping entry refused with the plain message, 2 h estimate vs 2 h 30 m shows
+  "+25% · over" on card and roll-up, stop clears the banner. Only console error: the deliberate 409.
+- Every fixture torn down; the project holds 0 phases / 0 time entries / 2 templates (the real
+  companies') afterwards.
+
+INCIDENT: the first `test:phases` run was interrupted mid-teardown, stranding two `c15-…`
+companies and three auth users. Inventoried (no domain rows left, nothing else referencing them)
+and deleted by id; then re-ran the suite from clean.
+
+STILL NEEDS A HUMAN
+- Real phone, real gloves, real jobsite: start/stop/switch reach and readability in sunlight.
+- The estimate-line assignment screen has only been exercised through the API/test, not clicked
+  with a real approved estimate (the demo tenant's estimates were deliberately not touched).
+- Offline timers are C17's job: today starting a timer needs signal.
