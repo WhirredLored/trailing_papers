@@ -5,12 +5,13 @@ import Link from 'next/link'
 import { getBrowserClient } from '@/lib/supabase-browser'
 import { formatCents } from '@/lib/money'
 import type { Tables } from '@/types/db'
-import { authHeaders } from '@/lib/supabase-browser'
+import { authHeaders, currentAuth } from '@/lib/supabase-browser'
 import { DRIFT_WARNING_BP, formatDriftBp, reasonLabel, type ContractPicture } from '@/lib/change-order'
 import WorkGateBanner, { type UnsignedChangeOrder } from '@/components/WorkGateBanner'
 import InvoicesPanel from '@/components/InvoicesPanel'
 import PhaseBoard from '@/components/PhaseBoard'
 import PhotoBoard from '@/components/PhotoBoard'
+import OfflineSave from '@/components/OfflineSave'
 
 type EstimateSummary = Pick<
   Tables<'estimate'>,
@@ -40,20 +41,21 @@ export default function ProjectDetailPage() {
   >('phases')
 
   const fetchProject = useCallback(async () => {
-    const supabase = getBrowserClient()
-    const {
-      data: { session },
-    } = await supabase.auth.getSession()
-    if (!session) return
-    const role = session.user?.app_metadata?.role
-    setCanManage(role === 'owner' || role === 'admin')
-    setUserId(session.user?.id ?? null)
+    // C17: falls back to the last-known session with no signal, so a project
+    // saved for offline opens from the service worker's copy.
+    const auth = await currentAuth()
+    if (!auth) {
+      setLoading(false)
+      return
+    }
+    setCanManage(auth.role === 'owner' || auth.role === 'admin')
+    setUserId(auth.userId)
 
     const res = await fetch(`/api/project/${id}`, {
-      headers: { Authorization: `Bearer ${session.access_token}` },
-    })
+      headers: { Authorization: `Bearer ${auth.accessToken}` },
+    }).catch(() => null)
 
-    if (res.ok) setProject(await res.json())
+    if (res?.ok) setProject(await res.json())
     setLoading(false)
   }, [id])
 
@@ -95,6 +97,7 @@ export default function ProjectDetailPage() {
             {project.property?.client?.name} · {project.property?.address_line1} · Status:{' '}
             <strong>{project.status}</strong>
           </p>
+          <OfflineSave projectId={project.id} title={project.title} />
         </div>
 
         {/* C12: the work gate, and the shortest path in the app. */}

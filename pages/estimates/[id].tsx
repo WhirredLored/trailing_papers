@@ -25,6 +25,7 @@ import {
 import MeasurementInput, { type DriverUnit } from '@/components/MeasurementInput'
 import SharePanel from '@/components/SharePanel'
 import SignaturePanel from '@/components/SignaturePanel'
+import NeedsSignal from '@/components/NeedsSignal'
 
 /**
  * Estimate builder.
@@ -1329,14 +1330,16 @@ export default function EstimateBuilderPage() {
                   <>
                     <p className="est-document-meta">No PDF has been generated for this version.</p>
                     <div className="est-document-actions">
-                      <button
-                        type="button"
-                        className="btn-secondary"
-                        onClick={generateDocument}
-                        disabled={saving}
-                      >
-                        {saving ? 'Working…' : 'Generate PDF'}
-                      </button>
+                      <NeedsSignal>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={generateDocument}
+                          disabled={saving}
+                        >
+                          {saving ? 'Working…' : 'Generate PDF'}
+                        </button>
+                      </NeedsSignal>
                     </div>
                     <p className="field-hint">
                       Issuing normally takes the snapshot automatically. A missing one means
@@ -1419,9 +1422,11 @@ export default function EstimateBuilderPage() {
                     </label>
                   </fieldset>
 
-                  <button type="button" className="btn-primary" onClick={issue} disabled={saving}>
-                    {saving ? 'Issuing…' : `Issue v${estimate.version} for ${formatCents(totals.breakdown.totalCents)}`}
-                  </button>
+                  <NeedsSignal>
+                    <button type="button" className="btn-primary" onClick={issue} disabled={saving}>
+                      {saving ? 'Issuing…' : `Issue v${estimate.version} for ${formatCents(totals.breakdown.totalCents)}`}
+                    </button>
+                  </NeedsSignal>
                 </div>
               ) : null}
             </>

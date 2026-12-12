@@ -17,6 +17,7 @@ import {
 import type { EstimateLineKind, EstimateLineUnit } from '@/lib/estimate'
 import SharePanel from '@/components/SharePanel'
 import SignaturePanel from '@/components/SignaturePanel'
+import NeedsSignal from '@/components/NeedsSignal'
 
 /**
  * Change order builder and record (C12).
@@ -611,22 +612,24 @@ export default function ChangeOrderPage() {
               {busy ? 'Working…' : dirty ? 'Save draft' : 'Saved'}
             </button>
             {canManage ? (
-              <button
-                type="button"
-                className="btn-primary"
-                disabled={busy || lines.length === 0}
-                onClick={() =>
-                  run(async () => {
-                    if (dirty) await saveDraft()
-                    const r = await call('POST', { action: 'issue' })
-                    if (r.documentError)
-                      setError(`Issued, but the PDF was not generated: ${r.documentError}`)
-                    await load()
-                  }, 'Issued. Share it with the client below to collect a signature.')
-                }
-              >
-                Issue for signature
-              </button>
+              <NeedsSignal>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={busy || lines.length === 0}
+                  onClick={() =>
+                    run(async () => {
+                      if (dirty) await saveDraft()
+                      const r = await call('POST', { action: 'issue' })
+                      if (r.documentError)
+                        setError(`Issued, but the PDF was not generated: ${r.documentError}`)
+                      await load()
+                    }, 'Issued. Share it with the client below to collect a signature.')
+                  }
+                >
+                  Issue for signature
+                </button>
+              </NeedsSignal>
             ) : (
               <p className="field-hint">An owner or admin issues change orders to the client.</p>
             )}
@@ -672,19 +675,21 @@ export default function ChangeOrderPage() {
               </div>
             ) : (
               canManage && (
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  disabled={busy}
-                  onClick={() =>
-                    run(async () => {
-                      await call('POST', { action: 'document' })
-                      await load()
-                    }, 'PDF generated.')
-                  }
-                >
-                  Generate PDF
-                </button>
+                <NeedsSignal>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={busy}
+                    onClick={() =>
+                      run(async () => {
+                        await call('POST', { action: 'document' })
+                        await load()
+                      }, 'PDF generated.')
+                    }
+                  >
+                    Generate PDF
+                  </button>
+                </NeedsSignal>
               )
             )}
 

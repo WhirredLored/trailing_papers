@@ -7,6 +7,7 @@ import {
   ESIGN_CONSENT_TEXT,
   ESIGN_CONSENT_VERSION,
 } from '@/lib/esign'
+import NeedsSignal from '@/components/NeedsSignal'
 
 /**
  * Signatures on an issued document, for staff (C11).
@@ -169,242 +170,247 @@ export default function SignaturePanel({
 
   return (
     <div className="sig-panel">
-      <h3>Signatures</h3>
+      <NeedsSignal>
+        <h3>Signatures</h3>
 
-      {report.tampered ? (
-        <div className="sig-tamper" role="alert">
-          <strong>Warning: this signed record does not verify.</strong>
-          <ul>
-            {!report.storedBytesMatch && (
-              <li>
-                The stored {report.document.number_text} PDF no longer matches the fingerprint
-                recorded when it was issued and signed. {report.storedBytesError}
-              </li>
-            )}
-            {report.signatures
-              .filter((s) => !s.recordMatches)
-              .map((s) => (
-                <li key={s.signature.id}>
-                  {s.signature.signer_name}’s signature was made against fingerprint{' '}
-                  {s.signature.document_sha256}, but the document record now says{' '}
-                  {report.document.sha256}.
+        {report.tampered ? (
+          <div className="sig-tamper" role="alert">
+            <strong>Warning: this signed record does not verify.</strong>
+            <ul>
+              {!report.storedBytesMatch && (
+                <li>
+                  The stored {report.document.number_text} PDF no longer matches the fingerprint
+                  recorded when it was issued and signed. {report.storedBytesError}
                 </li>
-              ))}
-            {report.signedCopies
-              .filter((c) => !c.storedBytesMatch)
-              .map((c) => (
-                <li key={c.id}>
-                  Signed copy {c.number_text} no longer matches its recorded fingerprint.
-                </li>
-              ))}
-          </ul>
-          Do not rely on this document until it has been investigated.
-        </div>
-      ) : (
-        <p className="sig-ok">
-          ✓ Verified: the stored document and every signed copy match their recorded fingerprints.
-        </p>
-      )}
-
-      {report.signatures.map(({ signature: s }) => {
-        const audit = (s.audit_json ?? {}) as Record<string, unknown>
-        return (
-          <div key={s.id} className="sig-row">
-            <strong>{s.signer_role === 'client' ? 'Client' : 'Contractor'}:</strong> {s.signer_name}{' '}
-            &lt;{s.signer_email}&gt;
-            <dl>
-              <dt>Signed</dt>
-              <dd>
-                {when(s.signed_at)}
-                {typeof audit.time_zone === 'string' ? ` (signer zone ${audit.time_zone})` : ''}
-              </dd>
-              <dt>Method</dt>
-              <dd>{s.method === 'drawn' ? 'Drawn' : `Typed: “${s.typed_name}”`}</dd>
-              <dt>IP / device</dt>
-              <dd>
-                {s.ip ? String(s.ip) : '—'} · {s.user_agent ?? '—'}
-              </dd>
-              <dt>Consent</dt>
-              <dd>
-                {s.consent_shown_version}, accepted {when(s.consent_accepted_at)}
-              </dd>
-              <dt>Hash at signing</dt>
-              <dd>
-                <code>{s.document_sha256}</code>
-              </dd>
-            </dl>
-          </div>
-        )
-      })}
-
-      <div className="sig-row">
-        <strong>Signed copies</strong>
-        {report.signedCopies.length === 0 ? (
-          <p className="field-hint">
-            The signed copy has not been generated yet.{' '}
-            {isOwnerOrAdmin && (
-              <button
-                type="button"
-                className="btn-link"
-                disabled={busy}
-                onClick={() =>
-                  run(async () => {
-                    await post({ step: 'regenerate' })
-                    await load()
-                  })
-                }
-              >
-                Generate it now
-              </button>
-            )}
-          </p>
-        ) : (
-          report.signedCopies.map((c) => (
-            <div key={c.id} className="est-document-actions">
-              <span>
-                {c.number_text} — {c.version === 2 ? 'fully executed' : 'client signed'}
-              </span>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => openPdf(c.id, c.number_text)}
-              >
-                View
-              </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => openPdf(c.id, c.number_text, true)}
-              >
-                Download
-              </button>
-            </div>
-          ))
-        )}
-      </div>
-
-      {!contractor && isOwnerOrAdmin && !report.tampered && (
-        <div className="sig-row">
-          {!counterOpen ? (
-            <button type="button" className="btn-primary" onClick={() => setCounterOpen(true)}>
-              Countersign
-            </button>
-          ) : (
-            <div>
-              <strong>Countersign {report.document.number_text}</strong>
-              <details className="field-hint">
-                <summary>Electronic records consent ({ESIGN_CONSENT_VERSION})</summary>
-                {ESIGN_CONSENT_TEXT.split('\n\n').map((p, i) => (
-                  <p key={i}>{p}</p>
+              )}
+              {report.signatures
+                .filter((s) => !s.recordMatches)
+                .map((s) => (
+                  <li key={s.signature.id}>
+                    {s.signature.signer_name}’s signature was made against fingerprint{' '}
+                    {s.signature.document_sha256}, but the document record now says{' '}
+                    {report.document.sha256}.
+                  </li>
                 ))}
-              </details>
-              <label className="sign-check">
-                <input
-                  type="checkbox"
-                  checked={consentChecked}
-                  disabled={Boolean(sessionId)}
-                  onChange={(e) => setConsentChecked(e.target.checked)}
-                />
-                <span>I agree to use electronic records and signatures for this document.</span>
-              </label>
-              {!sessionId ? (
+              {report.signedCopies
+                .filter((c) => !c.storedBytesMatch)
+                .map((c) => (
+                  <li key={c.id}>
+                    Signed copy {c.number_text} no longer matches its recorded fingerprint.
+                  </li>
+                ))}
+            </ul>
+            Do not rely on this document until it has been investigated.
+          </div>
+        ) : (
+          <p className="sig-ok">
+            ✓ Verified: the stored document and every signed copy match their recorded fingerprints.
+          </p>
+        )}
+
+        {report.signatures.map(({ signature: s }) => {
+          const audit = (s.audit_json ?? {}) as Record<string, unknown>
+          return (
+            <div key={s.id} className="sig-row">
+              <strong>{s.signer_role === 'client' ? 'Client' : 'Contractor'}:</strong>{' '}
+              {s.signer_name} &lt;{s.signer_email}&gt;
+              <dl>
+                <dt>Signed</dt>
+                <dd>
+                  {when(s.signed_at)}
+                  {typeof audit.time_zone === 'string' ? ` (signer zone ${audit.time_zone})` : ''}
+                </dd>
+                <dt>Method</dt>
+                <dd>{s.method === 'drawn' ? 'Drawn' : `Typed: “${s.typed_name}”`}</dd>
+                <dt>IP / device</dt>
+                <dd>
+                  {s.ip ? String(s.ip) : '—'} · {s.user_agent ?? '—'}
+                </dd>
+                <dt>Consent</dt>
+                <dd>
+                  {s.consent_shown_version}, accepted {when(s.consent_accepted_at)}
+                </dd>
+                <dt>Hash at signing</dt>
+                <dd>
+                  <code>{s.document_sha256}</code>
+                </dd>
+              </dl>
+            </div>
+          )
+        })}
+
+        <div className="sig-row">
+          <strong>Signed copies</strong>
+          {report.signedCopies.length === 0 ? (
+            <p className="field-hint">
+              The signed copy has not been generated yet.{' '}
+              {isOwnerOrAdmin && (
                 <button
                   type="button"
-                  className="btn-secondary"
-                  disabled={!consentChecked || busy}
-                  onClick={() =>
-                    run(async () => {
-                      const r = await post({ step: 'consent' })
-                      setSessionId(r.sessionId)
-                    })
-                  }
-                >
-                  Continue
-                </button>
-              ) : !reviewed ? (
-                <button
-                  type="button"
-                  className="btn-secondary"
+                  className="btn-link"
                   disabled={busy}
                   onClick={() =>
                     run(async () => {
-                      const opened = await openPdf(report.document.id, report.document.number_text)
-                      if (!opened) return
-                      await post({ step: 'review', sessionId })
-                      setReviewed(true)
+                      await post({ step: 'regenerate' })
+                      await load()
                     })
                   }
                 >
-                  Open {report.document.number_text} to review
+                  Generate it now
                 </button>
-              ) : (
-                <>
-                  <label className="field-label" htmlFor="countersign-name">
-                    Your full name
-                  </label>
-                  <input
-                    id="countersign-name"
-                    className="field-input"
-                    value={signerName}
-                    onChange={(e) => setSignerName(e.target.value)}
-                    maxLength={200}
-                  />
-                  <SignaturePad
-                    defaultTypedName={signerName}
-                    disabled={busy}
-                    onChange={onSignature}
-                  />
-                  <div className="sign-intent">
-                    <p className="sign-intent-text">{COUNTERSIGN_INTENT_STATEMENT}</p>
-                    <button
-                      type="button"
-                      className="btn-sign btn-sign--block"
-                      disabled={busy || !signature || !signerName.trim()}
-                      onClick={() =>
-                        run(async () => {
-                          if (!signature) return
-                          await post({
-                            step: 'sign',
-                            sessionId,
-                            signerName: signerName.trim(),
-                            method: signature.method,
-                            typedName: signature.typedName,
-                            imageDataUrl: signature.imageDataUrl,
-                            tzOffsetMinutes: -new Date().getTimezoneOffset(),
-                            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone ?? null,
-                          })
-                          setCounterOpen(false)
-                          await load()
-                          onChanged?.()
-                        })
-                      }
-                    >
-                      {busy ? 'Signing…' : 'Countersign'}
-                    </button>
-                  </div>
-                </>
               )}
-            </div>
+            </p>
+          ) : (
+            report.signedCopies.map((c) => (
+              <div key={c.id} className="est-document-actions">
+                <span>
+                  {c.number_text} — {c.version === 2 ? 'fully executed' : 'client signed'}
+                </span>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => openPdf(c.id, c.number_text)}
+                >
+                  View
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => openPdf(c.id, c.number_text, true)}
+                >
+                  Download
+                </button>
+              </div>
+            ))
           )}
         </div>
-      )}
 
-      {error && <div className="sign-error">{error}</div>}
+        {!contractor && isOwnerOrAdmin && !report.tampered && (
+          <div className="sig-row">
+            {!counterOpen ? (
+              <button type="button" className="btn-primary" onClick={() => setCounterOpen(true)}>
+                Countersign
+              </button>
+            ) : (
+              <div>
+                <strong>Countersign {report.document.number_text}</strong>
+                <details className="field-hint">
+                  <summary>Electronic records consent ({ESIGN_CONSENT_VERSION})</summary>
+                  {ESIGN_CONSENT_TEXT.split('\n\n').map((p, i) => (
+                    <p key={i}>{p}</p>
+                  ))}
+                </details>
+                <label className="sign-check">
+                  <input
+                    type="checkbox"
+                    checked={consentChecked}
+                    disabled={Boolean(sessionId)}
+                    onChange={(e) => setConsentChecked(e.target.checked)}
+                  />
+                  <span>I agree to use electronic records and signatures for this document.</span>
+                </label>
+                {!sessionId ? (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={!consentChecked || busy}
+                    onClick={() =>
+                      run(async () => {
+                        const r = await post({ step: 'consent' })
+                        setSessionId(r.sessionId)
+                      })
+                    }
+                  >
+                    Continue
+                  </button>
+                ) : !reviewed ? (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={busy}
+                    onClick={() =>
+                      run(async () => {
+                        const opened = await openPdf(
+                          report.document.id,
+                          report.document.number_text,
+                        )
+                        if (!opened) return
+                        await post({ step: 'review', sessionId })
+                        setReviewed(true)
+                      })
+                    }
+                  >
+                    Open {report.document.number_text} to review
+                  </button>
+                ) : (
+                  <>
+                    <label className="field-label" htmlFor="countersign-name">
+                      Your full name
+                    </label>
+                    <input
+                      id="countersign-name"
+                      className="field-input"
+                      value={signerName}
+                      onChange={(e) => setSignerName(e.target.value)}
+                      maxLength={200}
+                    />
+                    <SignaturePad
+                      defaultTypedName={signerName}
+                      disabled={busy}
+                      onChange={onSignature}
+                    />
+                    <div className="sign-intent">
+                      <p className="sign-intent-text">{COUNTERSIGN_INTENT_STATEMENT}</p>
+                      <button
+                        type="button"
+                        className="btn-sign btn-sign--block"
+                        disabled={busy || !signature || !signerName.trim()}
+                        onClick={() =>
+                          run(async () => {
+                            if (!signature) return
+                            await post({
+                              step: 'sign',
+                              sessionId,
+                              signerName: signerName.trim(),
+                              method: signature.method,
+                              typedName: signature.typedName,
+                              imageDataUrl: signature.imageDataUrl,
+                              tzOffsetMinutes: -new Date().getTimezoneOffset(),
+                              timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone ?? null,
+                            })
+                            setCounterOpen(false)
+                            await load()
+                            onChanged?.()
+                          })
+                        }
+                      >
+                        {busy ? 'Signing…' : 'Countersign'}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
-      <button type="button" className="btn-link" onClick={() => setShowLog((v) => !v)}>
-        {showLog ? 'Hide audit trail' : `Audit trail (${report.events.length})`}
-      </button>
-      {showLog && (
-        <ol className="sig-events">
-          {report.events.map((e) => (
-            <li key={e.id}>
-              {when(e.occurred_at)} — {EVENT_LABELS[e.action] ?? e.action}
-              {e.actor_label && e.actor_label !== 'system' ? ` · ${e.actor_label}` : ''}
-              {e.ip ? ` · ${String(e.ip)}` : ''}
-            </li>
-          ))}
-        </ol>
-      )}
+        {error && <div className="sign-error">{error}</div>}
+
+        <button type="button" className="btn-link" onClick={() => setShowLog((v) => !v)}>
+          {showLog ? 'Hide audit trail' : `Audit trail (${report.events.length})`}
+        </button>
+        {showLog && (
+          <ol className="sig-events">
+            {report.events.map((e) => (
+              <li key={e.id}>
+                {when(e.occurred_at)} — {EVENT_LABELS[e.action] ?? e.action}
+                {e.actor_label && e.actor_label !== 'system' ? ` · ${e.actor_label}` : ''}
+                {e.ip ? ` · ${String(e.ip)}` : ''}
+              </li>
+            ))}
+          </ol>
+        )}
+      </NeedsSignal>
     </div>
   )
 }

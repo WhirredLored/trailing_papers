@@ -347,8 +347,11 @@ export async function fastCaptureChangeOrder(
     description: string
     amountCents: number
     photoDataUrl?: string | null
+    /** C17: the phone's id for this capture — its idempotency key when queued offline. */
+    clientCaptureId?: string | null
+    capturedOffline?: boolean
   },
-): Promise<Outcome<{ changeOrder: Tables<'change_order'> }>> {
+): Promise<Outcome<{ changeOrder: Tables<'change_order'>; duplicate?: boolean }>> {
   const description = params.description.trim()
   if (!description) return { ok: false, status: 400, error: 'Say what changed in one line.' }
   if (!Number.isInteger(params.amountCents) || Math.abs(params.amountCents) > MAX_ABS_CENTS) {
@@ -359,11 +362,40 @@ export async function fastCaptureChangeOrder(
   if (params.photoDataUrl) {
     const photo = parsePhotoDataUrl(params.photoDataUrl)
     if (!photo.ok) return { ok: false, status: 400, error: photo.error }
-    photoPath = `${params.companyId}/${params.projectId}/${randomUUID()}.${photo.ext}`
+    // A queued capture's photo path derives from its capture id, so a replay
+    // finds the object it already stored instead of leaving an orphan.
+    photoPath = `${params.companyId}/${params.projectId}/${params.clientCaptureId ?? randomUUID()}.${photo.ext}`
     const { error } = await db.storage
       .from(CHANGE_ORDER_PHOTOS_BUCKET)
       .upload(photoPath, photo.bytes, { contentType: photo.contentType, upsert: false })
-    if (error) return { ok: false, status: 500, error: `Photo upload failed: ${error.message}` }
+    if (error && !(params.clientCaptureId && /exists|duplicate/i.test(error.message)))
+      return { ok: false, status: 500, error: `Photo upload failed: ${error.message}` }
+  }
+
+  if (params.clientCaptureId) {
+    const { data: co, error } = await db.rpc('create_change_order_capture', {
+      p_company_id: params.companyId,
+      p_project_id: params.projectId,
+      p_actor: params.actorId,
+      p_title: description.slice(0, 200),
+      p_description: description,
+      p_photo_path: (photoPath ?? null) as unknown as string,
+      p_client_capture_id: params.clientCaptureId,
+      p_captured_offline: params.capturedOffline ?? false,
+    })
+    if (error || !co) return rpcError(error, 'Change order was not created.')
+    const existing = co as unknown as Tables<'change_order'>
+    // Already synced (it has its line): return it untouched — it may have been
+    // refined in the builder since, and a late replay must not overwrite that.
+    const { count } = await db
+      .from('change_order_line')
+      .select('id', { count: 'exact', head: true })
+      .eq('change_order_id', existing.id)
+      .eq('company_id', params.companyId)
+    if ((count ?? 0) > 0 || existing.status !== 'draft') {
+      return { ok: true, changeOrder: existing, duplicate: true }
+    }
+    return saveFastCaptureLine(db, params, existing.id, description)
   }
 
   const created = await createChangeOrder(db, {
@@ -377,10 +409,18 @@ export async function fastCaptureChangeOrder(
     photoPath,
   })
   if (!created.ok) return created
+  return saveFastCaptureLine(db, params, created.changeOrder.id, description)
+}
 
+async function saveFastCaptureLine(
+  db: Db,
+  params: { companyId: string; actorId: string; amountCents: number },
+  id: string,
+  description: string,
+): Promise<Outcome<{ changeOrder: Tables<'change_order'>; duplicate?: boolean }>> {
   const saved = await saveChangeOrderDraft(db, {
     companyId: params.companyId,
-    id: created.changeOrder.id,
+    id,
     actorId: params.actorId,
     fields: {},
     lines: [
@@ -739,6 +779,8 @@ export async function acknowledgeWorkGate(
     context: WorkGateContext
     ip: string | null
     userAgent: string | null
+    /** C17: captured without signal, so the warning could not be shown at the time. */
+    offline?: boolean
   },
 ): Promise<Outcome<{ acknowledged: number; eventId: string | null }>> {
   const contract = await loadProjectContract(db, params)
@@ -750,14 +792,16 @@ export async function acknowledgeWorkGate(
       company_id: params.companyId,
       entity_type: 'project',
       entity_id: params.projectId,
-      action: 'work_gate.acknowledged',
+      action: params.offline ? 'work_gate.offline_capture' : 'work_gate.acknowledged',
       actor_user_id: params.actorId,
       actor_label: params.actorEmail,
       ip: params.ip,
       user_agent: params.userAgent,
       detail: {
         context: params.context,
-        warning: 'NOT APPROVED — do not proceed',
+        warning: params.offline
+          ? 'Captured without signal: the NOT APPROVED warning could not be shown at the time'
+          : 'NOT APPROVED — do not proceed',
         change_orders: contract.unsigned.map((c) => ({
           id: c.id,
           number: c.number,

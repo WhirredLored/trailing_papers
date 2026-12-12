@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import Head from 'next/head'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
-import { authHeaders } from '@/lib/supabase-browser'
+import { authHeaders, currentAuth } from '@/lib/supabase-browser'
+import { enqueue } from '@/lib/offline/engine'
 import { parseCents } from '@/lib/money'
 import WorkGateBanner from '@/components/WorkGateBanner'
 
@@ -17,6 +18,11 @@ import WorkGateBanner from '@/components/WorkGateBanner'
  * The photo is downscaled on the phone (longest side 1600 px, JPEG) before it
  * is sent: a 6 MB camera original on one bar of LTE is how a 30-second task
  * becomes a two-minute one.
+ *
+ * With no signal (C17) the draft is kept on the phone and queued with a
+ * capture id the phone made, so it becomes exactly one draft change order
+ * when it syncs — however many times the send is retried. Issuing it and
+ * getting it signed still need signal: those create the legal record.
  */
 
 const MAX_EDGE = 1600
@@ -53,7 +59,9 @@ export default function FastCapturePage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [online, setOnline] = useState(true)
+  const [keptOffline, setKeptOffline] = useState(false)
   const started = useRef<number>(0)
+  const captureId = useRef<string>('')
   const describeRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
@@ -86,31 +94,62 @@ export default function FastCapturePage() {
   } catch {
     amountCents = null
   }
-  const canSave = online && description.trim().length > 0 && amountCents !== null && !busy
+  const canSave = description.trim().length > 0 && amountCents !== null && !busy
+
+  async function keepOnPhone(cents: number) {
+    const auth = await currentAuth()
+    if (!auth) throw new Error('Your session expired. Sign in again.')
+    const blob = photo ? await (await fetch(photo)).blob() : null
+    await enqueue({
+      kind: 'change_order',
+      userId: auth.userId,
+      projectId,
+      label: `Change order · ${description.trim().slice(0, 60)}`,
+      request: {
+        method: 'POST',
+        url: '/api/change-order/capture',
+        body: {
+          project_id: projectId,
+          description: description.trim(),
+          amount_cents: cents,
+          photo: blob ? { $blob: 'photo' } : null,
+          client_capture_id: captureId.current,
+          captured_offline: true,
+        },
+      },
+      blobs: blob ? { photo: blob } : undefined,
+    })
+    setKeptOffline(true)
+    setBusy(false)
+  }
 
   async function save() {
     if (!canSave || amountCents === null) return
-    if (!navigator.onLine) {
-      setError(
-        'You’re offline. A change order has to reach the office to count — nothing was saved.',
-      )
-      return
-    }
     setBusy(true)
     setError(null)
+    // One id per draft: every retry and the offline queue reuse it.
+    if (!captureId.current) captureId.current = crypto.randomUUID()
     try {
+      if (!navigator.onLine) return await keepOnPhone(amountCents)
       const headers = await authHeaders()
       if (!headers) throw new Error('Your session expired. Sign in again.')
-      const res = await fetch('/api/change-order/capture', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          project_id: projectId,
-          description: description.trim(),
-          amount_cents: amountCents,
-          photo,
-        }),
-      })
+      let res: Response
+      try {
+        res = await fetch('/api/change-order/capture', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            project_id: projectId,
+            description: description.trim(),
+            amount_cents: amountCents,
+            photo,
+            client_capture_id: captureId.current,
+          }),
+        })
+      } catch {
+        // The signal dropped mid-save: keep it on the phone instead.
+        return await keepOnPhone(amountCents)
+      }
       const body = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(body.error ?? 'Could not save the change order.')
       const seconds = Math.round((Date.now() - started.current) / 1000)
@@ -138,10 +177,18 @@ export default function FastCapturePage() {
 
         {projectId && <WorkGateBanner projectId={projectId} context="field_capture" />}
 
-        {!online && (
+        {!online && !keptOffline && (
           <div className="sign-offline" role="alert">
-            You’re offline. Change orders need a connection to be saved as evidence — reconnect to
-            save.
+            No signal. You can still save the draft — it stays on this phone and reaches the office
+            when you have signal. Issuing it to the client and signing need signal.
+          </div>
+        )}
+
+        {keptOffline && (
+          <div className="offline-pending" role="status" data-testid="co-kept-offline">
+            <strong>Saved on this phone.</strong> It becomes a draft change order as soon as you
+            have signal, and shows as NOT APPROVED until the client signs it.{' '}
+            <Link href={`/projects/${projectId}`}>Back to the project</Link>
           </div>
         )}
 
@@ -210,10 +257,10 @@ export default function FastCapturePage() {
         <button
           type="button"
           className="btn-sign btn-sign--block capture-save"
-          disabled={!canSave}
+          disabled={!canSave || keptOffline}
           onClick={save}
         >
-          {busy ? 'Saving…' : 'Save draft change order'}
+          {busy ? 'Saving…' : online ? 'Save draft change order' : 'Save on this phone'}
         </button>
         <p className="field-hint capture-foot">
           Saved as a draft — the client sees nothing until it is issued. It shows as NOT APPROVED on

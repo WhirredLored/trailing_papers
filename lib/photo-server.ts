@@ -219,6 +219,11 @@ export interface SessionInput {
   kind: PhotoSessionKind
   notes: string | null
   weatherNote: string | null
+  /** C17: the phone's id for the session — its idempotency key when queued offline. */
+  id?: string | null
+  /** C17: when the session was started on the phone (offline). */
+  startedAt?: string | null
+  capturedOffline?: boolean
 }
 
 export function parseSessionInput(
@@ -228,6 +233,20 @@ export function parseSessionInput(
   if (!UUID.test(phaseId)) return { ok: false, error: 'Pick a phase for this photo session.' }
   const kind = body.kind ?? 'progress'
   if (!isPhotoSessionKind(kind)) return { ok: false, error: 'Unknown session kind.' }
+  let id: string | null = null
+  if (body.id !== undefined && body.id !== null) {
+    if (typeof body.id !== 'string' || !UUID.test(body.id)) return { ok: false, error: 'Invalid session id.' }
+    id = body.id.toLowerCase()
+  }
+  let startedAt: string | null = null
+  if (typeof body.started_at === 'string') {
+    const t = new Date(body.started_at)
+    const now = Date.now()
+    if (Number.isNaN(t.getTime())) return { ok: false, error: 'started_at must be a time.' }
+    // A phone clock a little ahead is clamped; a week-old queue is still accepted.
+    if (t.getTime() < now - 30 * 86_400_000) return { ok: false, error: 'started_at is too old.' }
+    startedAt = new Date(Math.min(t.getTime(), now)).toISOString()
+  }
   return {
     ok: true,
     input: {
@@ -235,15 +254,34 @@ export function parseSessionInput(
       kind,
       notes: trimOrNull(body.notes, 5000) ?? null,
       weatherNote: trimOrNull(body.weather_note, 500) ?? null,
+      id,
+      startedAt,
+      capturedOffline: body.captured_offline === true,
     },
   }
 }
 
+const SESSION_COLUMNS =
+  'id, project_id, phase_id, kind, started_at, ended_at, notes, weather_note, created_by'
+
 export async function startPhotoSession(
   db: Db,
   params: { companyId: string; projectId: string; actorId: string; input: SessionInput },
-): Promise<Outcome<{ session: PhotoSessionRow }>> {
+): Promise<Outcome<{ session: PhotoSessionRow; duplicate: boolean }>> {
   const { companyId, projectId, input } = params
+  if (input.id) {
+    const { data: existing } = await db
+      .from('photo_session')
+      .select(`${SESSION_COLUMNS}, company_id`)
+      .eq('id', input.id)
+      .maybeSingle()
+    if (existing) {
+      const { company_id, ...row } = existing
+      if (company_id !== companyId || row.project_id !== projectId)
+        return fail(409, 'That session id is already in use.')
+      return { ok: true, session: row as PhotoSessionRow, duplicate: true }
+    }
+  }
   const { data: phase } = await db
     .from('phase')
     .select('id')
@@ -257,18 +295,25 @@ export async function startPhotoSession(
   const { data, error } = await db
     .from('photo_session')
     .insert({
+      ...(input.id ? { id: input.id } : {}),
+      ...(input.startedAt ? { started_at: input.startedAt } : {}),
       company_id: companyId,
       project_id: projectId,
       phase_id: input.phaseId,
       kind: input.kind,
       notes: input.notes,
       weather_note: input.weatherNote,
+      captured_offline: input.capturedOffline ?? false,
       created_by: params.actorId,
     })
-    .select('id, project_id, phase_id, kind, started_at, ended_at, notes, weather_note, created_by')
+    .select(SESSION_COLUMNS)
     .single()
+  if (error?.code === '23505' && input.id) {
+    const again = await loadPhotoSession(db, { companyId, sessionId: input.id })
+    if (again) return { ok: true, session: again, duplicate: true }
+  }
   if (error || !data) return dbError(error, 'Could not start the photo session.')
-  return { ok: true, session: data as PhotoSessionRow }
+  return { ok: true, session: data as PhotoSessionRow, duplicate: false }
 }
 
 export async function loadPhotoSession(

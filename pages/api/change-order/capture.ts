@@ -12,6 +12,13 @@ import { fastCaptureChangeOrder } from '@/lib/change-order-server'
  * Needs a connection, and the page says so (Law 6): a change order is money,
  * and it must exist on the server — with its time stamp — to be evidence.
  */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/*
+ * C17: a capture drafted with no signal is queued on the phone and arrives
+ * later with client_capture_id (its idempotency key) and captured_offline.
+ * A replay returns 200 and the same change order.
+ */
 export const config = {
   api: { bodyParser: { sizeLimit: '12mb' } },
 }
@@ -35,7 +42,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     description: typeof body.description === 'string' ? body.description : '',
     amountCents: typeof body.amount_cents === 'number' ? body.amount_cents : NaN,
     photoDataUrl: typeof body.photo === 'string' ? body.photo : null,
+    clientCaptureId:
+      typeof body.client_capture_id === 'string' && UUID.test(body.client_capture_id)
+        ? body.client_capture_id.toLowerCase()
+        : null,
+    capturedOffline: body.captured_offline === true,
   })
   if (!result.ok) return res.status(result.status).json({ error: result.error })
-  return res.status(201).json({ id: result.changeOrder.id, number: result.changeOrder.number })
+  return res
+    .status(result.duplicate ? 200 : 201)
+    .json({ id: result.changeOrder.id, number: result.changeOrder.number })
 }

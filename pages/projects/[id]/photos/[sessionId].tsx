@@ -2,55 +2,43 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Head from 'next/head'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
-import { authHeaders } from '@/lib/supabase-browser'
+import { authHeaders, currentAuth } from '@/lib/supabase-browser'
 import {
   checklistForPhase,
   checklistProgress,
-  isRetryableStatus,
   kindLabel,
-  retryDelayMs,
   type PhotoBoard,
+  type PhotoSessionKind,
   type PhotoSessionRow,
 } from '@/lib/photo'
+import { enqueue, getSnapshot, onLanded, retry } from '@/lib/offline/engine'
+import { useOnline, useSyncQueue } from '@/lib/offline/hooks'
+import type { QueueItem } from '@/lib/offline/queue'
 
 /**
  * Guided capture (C16 item 2) — one big shutter, built for a gloved thumb.
  *
  * The phone's own camera opens per shot (<input capture>): no manual camera
  * settings, and it works on every phone browser. Each photo is downscaled and
- * hashed on the phone, then goes into a queue that uploads one photo per
- * request with backoff retries. A weak connection slows the queue down; it
- * never loses a photo or blocks taking the next one. Every upload carries its
- * own id, so a retry after a dropped response cannot make a duplicate.
+ * hashed on the phone, then put in the offline queue (C17): IndexedDB, so a
+ * closed tab, a dead battery or a day with no signal loses nothing. The sync
+ * engine uploads one photo per request with back-off retries; a weak
+ * connection slows it down and never blocks taking the next one. Every upload
+ * carries its own id, so a retry after a dropped response cannot duplicate.
  *
- * The queue lives in memory: closing the tab with photos still queued loses
- * them, and the page warns before that happens. Surviving a closed tab is
- * C17's offline work.
+ * A session started with no signal exists only on the phone until it syncs;
+ * its photos wait for it in the queue, and this screen works the same.
  */
 
 const MAX_EDGE = 2048
 const THUMB_EDGE = 640
-const CONCURRENCY = 2
 
-type ItemStatus = 'preparing' | 'queued' | 'uploading' | 'waiting' | 'done' | 'failed'
-
-interface QueueItem {
+/** A photo still being shrunk on the phone, before it is safely queued. */
+interface Preparing {
   id: string
   previewUrl: string
-  status: ItemStatus
-  attempts: number
-  error: string | null
   checklistLabel: string | null
-  payload: Record<string, unknown> | null
-}
-
-function toDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader()
-    r.onload = () => resolve(r.result as string)
-    r.onerror = () => reject(r.error ?? new Error('read failed'))
-    r.readAsDataURL(blob)
-  })
+  error: string | null
 }
 
 async function sha256Hex(blob: Blob): Promise<string> {
@@ -102,26 +90,23 @@ export default function PhotoCapturePage() {
   const projectId = typeof router.query.id === 'string' ? router.query.id : ''
   const sessionId = typeof router.query.sessionId === 'string' ? router.query.sessionId : ''
 
+  const online = useOnline()
+  const snap = useSyncQueue()
   const [session, setSession] = useState<PhotoSessionRow | null>(null)
   const [board, setBoard] = useState<PhotoBoard | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [queue, setQueue] = useState<QueueItem[]>([])
+  const [preparing, setPreparing] = useState<Preparing[]>([])
+  const [doneHere, setDoneHere] = useState<{ id: string; label: string | null }[]>([])
   const [nextShot, setNextShot] = useState<string | null>(null)
   const [notes, setNotes] = useState('')
   const [weather, setWeather] = useState('')
+  const [loaded, setLoaded] = useState({ notes: '', weather: '' })
   const [ending, setEnding] = useState(false)
   const [, setTick] = useState(0)
 
-  const queueRef = useRef<QueueItem[]>([])
-  const active = useRef(0)
-  const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
   const fix = useRef<GeolocationPosition | null>(null)
   const cameraInput = useRef<HTMLInputElement>(null)
-
-  const update = useCallback((id: string, patch: Partial<QueueItem>) => {
-    queueRef.current = queueRef.current.map((q) => (q.id === id ? { ...q, ...patch } : q))
-    setQueue(queueRef.current)
-  }, [])
+  const previews = useRef(new Map<string, string>())
 
   // ---- load ------------------------------------------------------------
   useEffect(() => {
@@ -130,17 +115,38 @@ export default function PhotoCapturePage() {
       const headers = await authHeaders()
       if (!headers) return setLoadError('Your session expired. Sign in again.')
       const [s, b] = await Promise.all([
-        fetch(`/api/photo-session/${sessionId}`, { headers }),
-        fetch(`/api/project/${projectId}/photos`, { headers }),
+        fetch(`/api/photo-session/${sessionId}`, { headers }).catch(() => null),
+        fetch(`/api/project/${projectId}/photos`, { headers }).catch(() => null),
       ])
-      if (!s.ok) return setLoadError('Photo session not found.')
-      const sess = (await s.json()) as PhotoSessionRow
+      if (b?.ok) setBoard((await b.json()) as PhotoBoard)
+      let sess: PhotoSessionRow | null = s?.ok ? ((await s.json()) as PhotoSessionRow) : null
+      if (!sess) {
+        // Started with no signal: the session is still in the phone's queue.
+        const queued = getSnapshot().items.find(
+          (i) => i.id === sessionId && i.kind === 'photo_session',
+        )
+        if (queued) {
+          const q = queued.request.body
+          sess = {
+            id: sessionId,
+            project_id: projectId,
+            phase_id: String(q.phase_id),
+            kind: q.kind as PhotoSessionKind,
+            started_at: String(q.started_at),
+            ended_at: null,
+            notes: null,
+            weather_note: null,
+            created_by: queued.userId,
+          }
+        }
+      }
+      if (!sess) return setLoadError('Photo session not found.')
       setSession(sess)
       setNotes(sess.notes ?? '')
       setWeather(sess.weather_note ?? '')
-      if (b.ok) setBoard((await b.json()) as PhotoBoard)
+      setLoaded({ notes: sess.notes ?? '', weather: sess.weather_note ?? '' })
     })()
-  }, [projectId, sessionId])
+  }, [projectId, sessionId, snap.ready])
 
   // ---- location: best effort, recorded internally, never required ------
   useEffect(() => {
@@ -157,117 +163,89 @@ export default function PhotoCapturePage() {
     return () => navigator.geolocation.clearWatch(watch)
   }, [])
 
-  // ---- upload queue ----------------------------------------------------
-  const pump = useCallback(() => {
-    while (active.current < CONCURRENCY) {
-      const item = queueRef.current.find((q) => q.status === 'queued')
-      if (!item || !item.payload) return
-      active.current++
-      update(item.id, { status: 'uploading', attempts: item.attempts + 1 })
-      void (async () => {
-        let status = 0
-        let message: string | null = null
-        try {
-          const headers = await authHeaders()
-          if (!headers) {
-            status = 401
-            throw new Error('Your session expired. Sign in again.')
-          }
-          const res = await fetch(`/api/photo-session/${sessionId}/photos`, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify(item.payload),
-          })
-          status = res.status
-          if (!res.ok) {
-            const body = (await res.json().catch(() => ({}))) as { error?: string }
-            message = body.error ?? `Upload failed (${res.status}).`
-          }
-        } catch (err) {
-          message = status !== 0 && err instanceof Error ? err.message : 'No connection.'
-        }
-        active.current--
-        const attempts = queueRef.current.find((q) => q.id === item.id)?.attempts ?? 1
-        if (status === 200 || status === 201) {
-          // Bytes are on the server; drop the payload to free memory.
-          update(item.id, { status: 'done', error: null, payload: null })
-        } else if (isRetryableStatus(status) || /hash mismatch/.test(message ?? '')) {
-          update(item.id, { status: 'waiting', error: message })
-          const t = setTimeout(() => {
-            timers.current.delete(t)
-            if (queueRef.current.find((q) => q.id === item.id)?.status === 'waiting') {
-              update(item.id, { status: 'queued' })
-              pump()
-            }
-          }, retryDelayMs(attempts))
-          timers.current.add(t)
-        } else {
-          update(item.id, { status: 'failed', error: message })
-        }
-        pump()
-      })()
-    }
-  }, [sessionId, update])
+  // ---- this session's photos in the queue -------------------------------
+  const queued = useMemo(
+    () =>
+      snap.items.filter(
+        (i) => i.kind === 'photo' && i.request.url === `/api/photo-session/${sessionId}/photos`,
+      ),
+    [snap.items, sessionId],
+  )
+  const sessionPending = snap.items.some((i) => i.id === sessionId)
 
-  // Signal back: retry everything waiting right now instead of on the timer.
-  useEffect(() => {
-    const online = () => {
-      let any = false
-      queueRef.current.forEach((q) => {
-        if (q.status === 'waiting') {
-          any = true
-          update(q.id, { status: 'queued' })
+  useEffect(
+    () =>
+      onLanded(({ item }) => {
+        if (
+          item.kind === 'photo' &&
+          item.request.url === `/api/photo-session/${sessionId}/photos`
+        ) {
+          setDoneHere((d) =>
+            d.some((x) => x.id === item.id)
+              ? d
+              : [
+                  ...d,
+                  { id: item.id, label: (item.request.body.checklist_label as string) ?? null },
+                ],
+          )
         }
-      })
-      if (any) pump()
-    }
-    window.addEventListener('online', online)
-    const t = timers.current
-    return () => {
-      window.removeEventListener('online', online)
-      t.forEach(clearTimeout)
-    }
-  }, [pump, update])
+      }),
+    [sessionId],
+  )
 
-  const pending = queue.filter((q) => q.status !== 'done' && q.status !== 'failed').length
+  const previewFor = (item: QueueItem): string | undefined => {
+    const known = previews.current.get(item.id)
+    if (known) return known
+    const blob = item.blobs?.thumbnail
+    if (!blob) return undefined
+    const url = URL.createObjectURL(blob)
+    previews.current.set(item.id, url)
+    return url
+  }
+
   useEffect(() => {
-    if (pending === 0) return
+    const map = previews.current
+    return () => map.forEach((u) => URL.revokeObjectURL(u))
+  }, [])
+
+  // Only a photo still being shrunk is at risk; everything queued is on disk.
+  const shrinking = preparing.filter((p) => !p.error).length
+  useEffect(() => {
+    if (shrinking === 0) return
     const warn = (e: BeforeUnloadEvent) => {
       e.preventDefault()
       e.returnValue = ''
     }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [pending])
+  }, [shrinking])
 
   // Re-render once a second so "retrying" states stay honest.
   useEffect(() => {
-    if (pending === 0) return
+    if (queued.length === 0) return
     const t = setInterval(() => setTick((n) => n + 1), 1000)
     return () => clearInterval(t)
-  }, [pending])
+  }, [queued.length])
+
+  const phaseName = useMemo(
+    () => board?.phases.find((p) => p.id === session?.phase_id)?.name ?? '',
+    [board, session],
+  )
 
   const addFiles = useCallback(
     async (files: FileList | null, fromCamera: boolean) => {
       if (!files || files.length === 0) return
+      // Copy the list now: the input is cleared right after this is called,
+      // which empties a FileList still being read after an await.
+      const picked = Array.from(files)
       const label = nextShot
       setNextShot(null)
-      for (const file of Array.from(files)) {
+      const auth = await currentAuth()
+      if (!auth) return setLoadError('Your session expired. Sign in again.')
+      for (const file of picked) {
         const id = crypto.randomUUID()
         const previewUrl = URL.createObjectURL(file)
-        queueRef.current = [
-          ...queueRef.current,
-          {
-            id,
-            previewUrl,
-            status: 'preparing',
-            attempts: 0,
-            error: null,
-            checklistLabel: label,
-            payload: null,
-          },
-        ]
-        setQueue(queueRef.current)
+        setPreparing((p) => [...p, { id, previewUrl, checklistLabel: label, error: null }])
         try {
           const [full, thumb] = await Promise.all([
             encode(file, MAX_EDGE, 0.82),
@@ -276,36 +254,50 @@ export default function PhotoCapturePage() {
           const pos = fix.current
           // A camera shot was taken now; a gallery pick when the file was made.
           const captured = fromCamera ? new Date() : new Date(file.lastModified || Date.now())
-          update(id, {
-            status: 'queued',
-            payload: {
-              client_upload_id: id,
-              photo: await toDataUrl(full),
-              thumbnail: await toDataUrl(thumb),
-              sha256: await sha256Hex(full),
-              captured_at: captured.toISOString(),
-              lat: pos?.coords.latitude ?? null,
-              lon: pos?.coords.longitude ?? null,
-              accuracy_m: pos?.coords.accuracy ?? null,
-              checklist_label: label,
+          const waitsOnSession = getSnapshot().items.some((i) => i.id === sessionId)
+          await enqueue({
+            id,
+            kind: 'photo',
+            userId: auth.userId,
+            projectId,
+            label: `Photo · ${phaseName || 'phase'}${label ? ` · ${label}` : ''}`,
+            deps: waitsOnSession ? [sessionId] : [],
+            request: {
+              method: 'POST',
+              url: `/api/photo-session/${sessionId}/photos`,
+              body: {
+                client_upload_id: id,
+                photo: { $blob: 'photo' },
+                thumbnail: { $blob: 'thumbnail' },
+                sha256: await sha256Hex(full),
+                captured_at: captured.toISOString(),
+                lat: pos?.coords.latitude ?? null,
+                lon: pos?.coords.longitude ?? null,
+                accuracy_m: pos?.coords.accuracy ?? null,
+                checklist_label: label,
+              },
             },
+            blobs: { photo: full, thumbnail: thumb },
           })
-          pump()
+          previews.current.set(id, previewUrl)
+          setPreparing((p) => p.filter((x) => x.id !== id))
         } catch (err) {
-          update(id, {
-            status: 'failed',
-            error: err instanceof Error ? err.message : 'Could not process the photo.',
-          })
+          setPreparing((p) =>
+            p.map((x) =>
+              x.id === id
+                ? {
+                    ...x,
+                    error: err instanceof Error ? err.message : 'Could not process the photo.',
+                  }
+                : x,
+            ),
+          )
         }
       }
     },
-    [nextShot, pump, update],
+    [nextShot, projectId, sessionId, phaseName],
   )
 
-  const phaseName = useMemo(
-    () => board?.phases.find((p) => p.id === session?.phase_id)?.name ?? '',
-    [board, session],
-  )
   const checklist = useMemo(
     () => (board ? checklistForPhase(board.checklist, phaseName) : []),
     [board, phaseName],
@@ -314,22 +306,64 @@ export default function PhotoCapturePage() {
     () => (board?.photos ?? []).filter((p) => p.session_id === sessionId),
     [board, sessionId],
   )
+  const savedIds = useMemo(() => new Set(savedPhotos.map((p) => p.id)), [savedPhotos])
+  const landedNew = doneHere.filter((d) => !savedIds.has(d.id))
   const progress = checklistProgress(checklist, [
     ...savedPhotos,
-    ...queue.map((q) => ({ checklist_label: q.checklistLabel })),
+    ...landedNew.map((d) => ({ checklist_label: d.label })),
+    ...queued.map((q) => ({ checklist_label: (q.request.body.checklist_label as string) ?? null })),
+    ...preparing.map((p) => ({ checklist_label: p.checklistLabel })),
   ])
-  const done = queue.filter((q) => q.status === 'done').length
-  const failed = queue.filter((q) => q.status === 'failed').length
-  const total = savedPhotos.length + done
+  const failed = queued.filter((q) => q.status === 'failed').length
+  const pending = queued.length - failed + shrinking
+  const total = savedPhotos.length + landedNew.length
 
   const finish = async () => {
     setEnding(true)
-    const headers = await authHeaders()
-    if (headers) {
-      await fetch(`/api/photo-session/${sessionId}`, {
-        method: 'PATCH',
-        headers,
-        body: JSON.stringify({ notes, weather_note: weather, end: true }),
+    const auth = await currentAuth()
+    if (!auth) {
+      setEnding(false)
+      return setLoadError('Your session expired. Sign in again.')
+    }
+    // Queued, not sent: Done works the same with or without signal, and
+    // never waits on uploads. Notes and weather are last-write-wins changes.
+    const deps = getSnapshot().items.some((i) => i.id === sessionId) ? [sessionId] : []
+    const changedAt = new Date().toISOString()
+    const fields: [string, string, string][] = [
+      ['notes', notes, loaded.notes],
+      ['weather_note', weather, loaded.weather],
+    ]
+    for (const [field, value, was] of fields) {
+      if (value === was) continue
+      await enqueue({
+        kind: 'field_write',
+        userId: auth.userId,
+        projectId,
+        label: `${field === 'notes' ? 'Notes' : 'Weather'} · ${phaseName} photos`,
+        deps,
+        request: {
+          method: 'POST',
+          url: '/api/sync/field-write',
+          body: {
+            client_id: crypto.randomUUID(),
+            entity: 'photo_session',
+            entity_id: sessionId,
+            field,
+            value: value.trim() ? value : null,
+            changed_at: changedAt,
+          },
+        },
+      })
+    }
+    if (!session?.ended_at) {
+      await enqueue({
+        kind: 'session_end',
+        userId: auth.userId,
+        projectId,
+        label: `End photo session · ${phaseName}`,
+        // After its photos: the server refuses photos on an ended session.
+        deps: [...deps, ...queued.map((q) => q.id)],
+        request: { method: 'PATCH', url: `/api/photo-session/${sessionId}`, body: { end: true } },
       })
     }
     void router.push(`/projects/${projectId}?tab=photos`)
@@ -351,6 +385,21 @@ export default function PhotoCapturePage() {
     )
   }
 
+  const statusText = (q: QueueItem) =>
+    q.status === 'sending'
+      ? 'Uploading…'
+      : q.status === 'failed'
+        ? 'Failed'
+        : q.status === 'waiting'
+          ? online
+            ? `Retrying (${q.attempts})`
+            : 'On phone · no signal'
+          : !online
+            ? 'On phone · no signal'
+            : sessionPending
+              ? 'Waiting for session'
+              : 'Queued'
+
   return (
     <>
       <Head>
@@ -366,13 +415,19 @@ export default function PhotoCapturePage() {
             <div className="field-hint">
               {kindLabel(session.kind)}
               {session.ended_at ? ' · session ended' : ''}
+              {sessionPending ? ' · started with no signal' : ''}
             </div>
           </div>
         </header>
 
-        <div className="cap-count" aria-live="polite">
+        <div className="cap-count" aria-live="polite" data-testid="cap-count">
           <strong>{total}</strong> photo{total === 1 ? '' : 's'} saved
-          {pending > 0 && <span> · {pending} uploading</span>}
+          {pending > 0 && (
+            <span>
+              {' '}
+              · {pending} {online ? 'uploading' : 'on this phone'}
+            </span>
+          )}
           {failed > 0 && <span className="cap-failed"> · {failed} failed</span>}
         </div>
 
@@ -440,43 +495,45 @@ export default function PhotoCapturePage() {
           </section>
         )}
 
-        {queue.length > 0 && (
+        {(preparing.length > 0 || queued.length > 0 || landedNew.length > 0) && (
           <ul className="cap-queue">
-            {[...queue].reverse().map((q) => (
+            {[...preparing].reverse().map((p) => (
+              <li key={p.id} className={`cap-q cap-q--${p.error ? 'failed' : 'preparing'}`}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- local preview */}
+                <img src={p.previewUrl} alt="" />
+                <span className="cap-q-status">{p.error ? 'Failed' : 'Preparing…'}</span>
+                {p.checklistLabel && <span className="field-hint">{p.checklistLabel}</span>}
+                {p.error && <span className="cap-err">{p.error}</span>}
+              </li>
+            ))}
+            {[...queued].reverse().map((q) => (
               <li key={q.id} className={`cap-q cap-q--${q.status}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- local preview */}
-                <img src={q.previewUrl} alt="" />
-                <span className="cap-q-status">
-                  {q.status === 'done'
-                    ? '✓ Saved'
-                    : q.status === 'uploading'
-                      ? 'Uploading…'
-                      : q.status === 'waiting'
-                        ? `Retrying (${q.attempts})`
-                        : q.status === 'failed'
-                          ? 'Failed'
-                          : q.status === 'preparing'
-                            ? 'Preparing…'
-                            : 'Queued'}
-                </span>
-                {q.checklistLabel && <span className="field-hint">{q.checklistLabel}</span>}
+                <img src={previewFor(q)} alt="" />
+                <span className="cap-q-status">{statusText(q)}</span>
+                {typeof q.request.body.checklist_label === 'string' && (
+                  <span className="field-hint">{q.request.body.checklist_label}</span>
+                )}
                 {q.status === 'failed' && (
                   <>
-                    <span className="cap-err">{q.error}</span>
-                    {q.payload && (
-                      <button
-                        type="button"
-                        className="btn-secondary"
-                        onClick={() => {
-                          update(q.id, { status: 'queued', error: null })
-                          pump()
-                        }}
-                      >
-                        Retry
-                      </button>
-                    )}
+                    <span className="cap-err">{q.lastError}</span>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => void retry(q.id)}
+                    >
+                      Retry
+                    </button>
                   </>
                 )}
+              </li>
+            ))}
+            {[...landedNew].reverse().map((d) => (
+              <li key={d.id} className="cap-q cap-q--done">
+                {/* eslint-disable-next-line @next/next/no-img-element -- local preview */}
+                <img src={previews.current.get(d.id)} alt="" />
+                <span className="cap-q-status">✓ Saved</span>
+                {d.label && <span className="field-hint">{d.label}</span>}
               </li>
             ))}
           </ul>
@@ -499,11 +556,16 @@ export default function PhotoCapturePage() {
           <button
             type="button"
             className="btn-primary cap-finish"
-            disabled={ending || pending > 0}
+            disabled={ending || shrinking > 0}
             onClick={() => void finish()}
           >
-            {pending > 0 ? `Waiting for ${pending} upload${pending === 1 ? '' : 's'}…` : 'Done'}
+            {shrinking > 0 ? 'Preparing photos…' : 'Done'}
           </button>
+          {pending > 0 && (
+            <p className="field-hint">
+              Photos on this phone keep syncing after you leave this screen.
+            </p>
+          )}
         </section>
       </main>
     </>
