@@ -14,7 +14,7 @@ const TABS: { href: string; label: string; icon: string; match: string[] }[] = [
     href: '/clients',
     label: 'Jobs',
     icon: '▤',
-    match: ['/clients', '/properties', '/projects', '/estimates', '/change-orders'],
+    match: ['/jobs', '/clients', '/properties', '/projects', '/estimates', '/change-orders'],
   },
   { href: '/catalog', label: 'Pricebook', icon: '$', match: ['/catalog', '/assemblies'] },
   { href: '/invoices', label: 'Invoices', icon: '✉', match: ['/invoices'] },

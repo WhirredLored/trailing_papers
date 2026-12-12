@@ -172,6 +172,13 @@ export default function ClientDetailPage() {
           </div>
 
           <div className="settings-preview-col">
+            <Link
+              href={`/jobs/new?client_id=${id}`}
+              className="wiz-btn wiz-btn--next wiz-link"
+              style={{ marginBottom: '1rem' }}
+            >
+              + New job for this client
+            </Link>
             <div className="settings-section">
               <div className="crm-section-header">
                 <h2 className="settings-section-title" style={{ margin: 0 }}>

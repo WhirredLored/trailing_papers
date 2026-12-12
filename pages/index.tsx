@@ -51,6 +51,9 @@ export default function Home() {
       >
         {state === 'in' ? (
           <>
+            <Link href="/jobs/new" className="wiz-btn wiz-btn--next wiz-link home-new">
+              + New job
+            </Link>
             <nav className="home-menu" aria-label="Sections">
               {SECTIONS.map((s) => (
                 <Link key={s.href} href={s.href} className="home-tile">
