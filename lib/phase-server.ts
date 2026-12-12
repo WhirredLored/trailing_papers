@@ -781,7 +781,7 @@ export async function passWorkGate(
   req: NextApiRequest,
   caller: AuthUser,
   projectId: string,
-  context: Extract<WorkGateContext, 'phase_log' | 'time_entry'>,
+  context: Extract<WorkGateContext, 'phase_log' | 'time_entry' | 'field_capture'>,
 ): Promise<GateResult> {
   const contract = await loadProjectContract(db, { companyId: caller.companyId, projectId })
   if (contract.unsigned.length === 0) return { proceed: true }

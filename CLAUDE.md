@@ -98,15 +98,15 @@ answer matters (a hash check) must pass a `cacheNonce` — `loadVerifiedDocument
 
 ## Outstanding
 
-All twenty-two migrations are applied to the `Trailing_papers` project (ref `ocghrrsotgprgrbvgyel`),
-and all three storage buckets exist: `documents` private, 25 MB, `application/pdf` only;
-`signatures` private, 1 MB, `image/png` only; `change-order-photos` private, 10 MB, JPEG/PNG/WebP. The Supabase CLI now asks for confirmation before
+All twenty-three migrations are applied to the `Trailing_papers` project (ref `ocghrrsotgprgrbvgyel`),
+and all four storage buckets exist: `documents` private, 25 MB, `application/pdf` only;
+`signatures` private, 1 MB, `image/png` only; `change-order-photos` private, 10 MB, JPEG/PNG/WebP; `project-photos` private, 5 MB, JPEG/WebP (C16). The Supabase CLI now asks for confirmation before
 `db push --remote` to this project; from an agent that means asking the user, then `--yes`.
 
 **The M1 tenancy gate is green.** With `SUPABASE_SERVICE_ROLE_KEY` set on the cloud environment,
-the live suites collect and pass: `test:isolation` 88, `test:estimates` 20, `test:documents` 12,
-`test:signatures` 19, `test:change-orders` 15, `test:invoices` 12, `test:payments` 16, `test:phases` 25, and a full run is `25 passed (25)`
-files / 536 tests. A container without
+the live suites collect and pass: `test:isolation` 105, `test:estimates` 20, `test:documents` 12,
+`test:signatures` 19, `test:change-orders` 15, `test:invoices` 12, `test:payments` 16, `test:phases` 25, `test:photos` 18, and a full run is `27 passed (27)`
+files / 582 tests. A container without
 that key reports the live suites as failed _files_ — that is the credentials guard, not a
 regression, and the file count is the tell.
 
@@ -125,7 +125,9 @@ any of those (a change order references its document, its signature and its esti
 `purge_invoice(id)` runs first of all — credit notes before the invoices they credit — and also
 clears that invoice's payments and refunds. Delete `company_payment_account` before the company. C15's `purge_project_phases(project_id)` clears
 a project's phases and time entries (they pin the project, and time entries pin their user); delete
-`phase_template` rows (items cascade) before the company. Never sign the demo tenant's real estimates to test —
+`phase_template` rows (items cascade) before the company. C16's `purge_project_photos(project_id)`
+runs before `purge_project_phases` (sessions pin phases) and clears sets and their share links;
+remove the `project-photos` objects first, and delete `photo_checklist_item` before the company. Never sign the demo tenant's real estimates to test —
 a signature cannot be deleted outside those purge paths; seed a throwaway tenant instead.
 
 **C09 has been driven in a browser** and Storage is exercised in both directions: a logo
@@ -154,9 +156,12 @@ What remains:
   the browser. Automated reminders are deliberately not built (manual only).
 - **C12's 30-second fast capture was timed by automation, not a person.** Time it on a real phone.
   C15 does this for timer starts, manual time and phase status changes via `passWorkGate()`;
-  C16's photo sessions must do the same.
+  C16 does it when a photo session starts (`field_capture`).
 - **C15's timers have only been driven in a headless phone-sized browser**, not on a real phone in
   the field. Phases opens as the project's default tab.
+- **C16's capture has only been driven in a headless phone-sized browser** (files set on the inputs,
+  uploads failed on purpose). Press a real shutter on a real phone with weak signal, and check a
+  real camera's portrait EXIF. Its upload queue is in memory until C17.
 - **C11's certificate page has not been looked at**, only its decoded text checked — open a signed
   copy and inspect the last page.
 

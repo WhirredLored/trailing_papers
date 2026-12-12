@@ -22,7 +22,7 @@
  *   4. Assert A's client sees only A's rows; B's client sees nothing of A's (and vice versa).
  */
 
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/supabase'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -69,6 +69,10 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
   let phaseBId: string
   let templateAId: string
   let templateBId: string
+  let photoSessionAId: string
+  let photoSessionBId: string
+  let photoSetAId: string
+  let photoSetBId: string
   const EMAIL_A = `test-isolation-a-${Date.now()}@papertrail.test`
   const EMAIL_B = `test-isolation-b-${Date.now()}@papertrail.test`
   const PASSWORD = 'Test1234!'
@@ -404,9 +408,52 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
       })
       expect(teErr, `${label} time_entry insert: ${teErr?.message}`).toBeNull()
 
+      // C16. A photo session on that phase, one photo, a checklist item and a
+      // shared set holding the photo. No storage object: RLS on rows is what
+      // this suite proves; Storage RLS is covered by lib/photo-db.test.ts.
+      const { data: psess, error: psErr } = await admin
+        .from('photo_session')
+        .insert({ company_id: companyId, project_id: pj!.id, phase_id: phase!.id, kind: 'progress' })
+        .select('id')
+        .single()
+      expect(psErr, `${label} photo_session insert: ${psErr?.message}`).toBeNull()
+      const { data: pho, error: phoErr } = await admin
+        .from('photo')
+        .insert({
+          company_id: companyId,
+          session_id: psess!.id,
+          storage_path: `${companyId}/isolation-${label}-${Date.now()}.jpg`,
+          thumbnail_path: `${companyId}/isolation-${label}-${Date.now()}.thumb.jpg`,
+          captured_at: new Date().toISOString(),
+          sha256: 'a'.repeat(64),
+          byte_size: 1000,
+          client_upload_id: randomUUID(),
+        })
+        .select('id')
+        .single()
+      expect(phoErr, `${label} photo insert: ${phoErr?.message}`).toBeNull()
+      const { error: pciErr } = await admin.from('photo_checklist_item').insert({
+        company_id: companyId,
+        phase_name: `Isolation ${label} phase`,
+        label: 'Overlap at seams',
+      })
+      expect(pciErr, `${label} photo_checklist_item insert: ${pciErr?.message}`).toBeNull()
+      const { data: pset, error: pSetErr } = await admin
+        .from('photo_set')
+        .insert({ company_id: companyId, project_id: pj!.id, title: `Isolation ${label} set` })
+        .select('id')
+        .single()
+      expect(pSetErr, `${label} photo_set insert: ${pSetErr?.message}`).toBeNull()
+      const { error: psiErr } = await admin
+        .from('photo_set_item')
+        .insert({ photo_set_id: pset!.id, photo_id: pho!.id, company_id: companyId })
+      expect(psiErr, `${label} photo_set_item insert: ${psiErr?.message}`).toBeNull()
+
       if (label === 'A') {
         phaseAId = phase!.id
         templateAId = tpl!.id
+        photoSessionAId = psess!.id
+        photoSetAId = pset!.id
         documentAId = doc!.id
         shareLinkAId = link!.id
         signatureAId = sig!.id
@@ -416,6 +463,8 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
       } else {
         phaseBId = phase!.id
         templateBId = tpl!.id
+        photoSessionBId = psess!.id
+        photoSetBId = pset!.id
         documentBId = doc!.id
         shareLinkBId = link!.id
         signatureBId = sig!.id
@@ -483,6 +532,10 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
         .from('project')
         .select('id')
         .eq('company_id', companyId)
+      // C16: photos, sessions and sets pin the phase, so they go first.
+      for (const p of projects ?? [])
+        await admin.rpc('purge_project_photos', { p_project_id: p.id })
+      await admin.from('photo_checklist_item').delete().eq('company_id', companyId)
       for (const p of projects ?? [])
         await admin.rpc('purge_project_phases', { p_project_id: p.id })
       await admin.from('phase_template').delete().eq('company_id', companyId)
@@ -1010,6 +1063,12 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
     ['phase', 'id', () => [phaseAId, phaseBId]],
     ['phase_estimate_line', 'phase_id', () => [phaseAId, phaseBId]],
     ['time_entry', 'phase_id', () => [phaseAId, phaseBId]],
+    // C16
+    ['photo_session', 'id', () => [photoSessionAId, photoSessionBId]],
+    ['photo', 'session_id', () => [photoSessionAId, photoSessionBId]],
+    ['photo_checklist_item', 'phase_name', () => ['Isolation A phase', 'Isolation B phase']],
+    ['photo_set', 'id', () => [photoSetAId, photoSetBId]],
+    ['photo_set_item', 'photo_set_id', () => [photoSetAId, photoSetBId]],
   ] as const) {
     describe(`${table} table — cross-tenant isolation`, () => {
       it(`user A can read company A ${table} rows`, async () => {
@@ -1067,6 +1126,36 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
       await clientA.from('phase').update({ name: 'browser write' }).eq('id', phaseAId)
       const { data } = await admin.from('phase').select('name').eq('id', phaseAId).single()
       expect(data!.name).toBe('Isolation A phase')
+    })
+  })
+
+  describe('photo writes — server only', () => {
+    it('an authenticated user cannot insert a photo row directly', async () => {
+      const { error } = await clientA.from('photo').insert({
+        company_id: companyAId,
+        session_id: photoSessionAId,
+        storage_path: `${companyAId}/browser.jpg`,
+        thumbnail_path: `${companyAId}/browser.thumb.jpg`,
+        captured_at: new Date().toISOString(),
+        sha256: 'b'.repeat(64),
+        byte_size: 1,
+        client_upload_id: randomUUID(),
+      })
+      expect(error).not.toBeNull()
+    })
+
+    it("user B cannot add company A's photos to a set or recaption them", async () => {
+      await clientB.from('photo').update({ caption: 'hacked by B' }).eq('session_id', photoSessionAId)
+      const { data } = await admin
+        .from('photo')
+        .select('caption')
+        .eq('session_id', photoSessionAId)
+        .single()
+      expect(data!.caption).toBeNull()
+      const { error } = await clientB
+        .from('photo_set')
+        .insert({ company_id: companyAId, project_id: randomUUID(), title: 'x' })
+      expect(error).not.toBeNull()
     })
   })
 }

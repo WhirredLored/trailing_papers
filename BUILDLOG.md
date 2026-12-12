@@ -1593,3 +1593,59 @@ STILL NEEDS A HUMAN
 - The estimate-line assignment screen has only been exercised through the API/test, not clicked
   with a real approved estimate (the demo tenant's estimates were deliberately not touched).
 - Offline timers are C17's job: today starting a timer needs signal.
+
+## C16 — phase-tagged photo sessions, guided capture, shareable sets (2026-12-12)
+
+BUILT
+- Migration `20261211000000_photo_sessions.sql`: `photo_session`, `photo`, `photo_checklist_item`,
+  `photo_set`, `photo_set_item` (select-only RLS on all five), evidence-freezing triggers,
+  `share_link.photo_set_id` (document_id now nullable, exactly one target), private bucket
+  `project-photos` (5 MB, JPEG/WebP) with a company-folder read policy, and service-role functions
+  `ensure_default_photo_checklists`, `create_photo_set`, `purge_project_photos`. Applied with the
+  Supabase MCP server; history row recorded under the repo version.
+- `lib/photo.ts` (pure: kinds, JPEG metadata strip, dimensions, checklist progress, timeline
+  grouping, retry schedule), `lib/photo-server.ts`, routes `/api/project/[id]/photos`,
+  `/api/project/[id]/photo-sets`, `/api/photo-session/[id]` (+ `/photos` upload), `/api/photo/[id]`,
+  `/api/photo-checklist`, `/api/v/[token]/photo/[photoId]`.
+- UI: Photos tab (`components/PhotoBoard.tsx`, replacing the stub) — start a session by phase and
+  kind, timeline phase → session, filters, viewer with caption/internal toggle, before/after
+  side-by-side, select → share with client, shared sets with views and revoke.
+  Capture screen `/projects/[id]/photos/[sessionId]` — one big shutter, gallery pick, shot list
+  with progress, per-photo upload queue with retries, weather and notes.
+  Public `/v/[token]` renders a photo set (still zero client JS).
+
+VERIFIED (observed)
+- `build` 0, `lint` 0, `typecheck` 0, `test` **27 files / 582 passed** (was 25 / 536): +11 unit
+  (`lib/photo.test.ts`), +18 live (`test:photos`), +17 isolation (`test:isolation` 88 → 105: all
+  five new tables, both tenants seeded, browser writes refused). Service-role key 0 times in
+  `.next/static`.
+- Live suite covers: checklists seed once and are replaced by soft delete; a session cannot name
+  another company's phase (server 404, database 23503); stored bytes carry no EXIF/GPS and the row
+  hash matches them; location kept in columns; retried upload returns the same photo; 30 photos
+  two at a time plus retries → 30 rows; damaged/future/non-JPEG uploads refused; evidence columns
+  refuse change (42501); crew cannot change sharing; issue photos internal-only and refused in a set
+  unless chosen; another company's photo refused in a set; public view counts one visit and one
+  access row, hides coordinates, serves only photos in the set; opt-in shows location; photo-set
+  token is not_found for signing and the document view; sets frozen; revoke stops page and bytes;
+  work gate on session start records `field_capture`; company B refused on every server path;
+  Storage RLS lets a signed-in member read their own company's object and not the other's, and
+  refuses browser writes.
+- Driven in headless Chromium at Pixel 7 size against a throwaway tenant, with 30 generated camera
+  JPEGs (4000×3000, EXIF Orientation 6, GPS tags): one via a shot-list chip, five via the camera
+  input, 24 as a gallery pick; ~1/3 of upload attempts aborted, 503'd, or saved-then-response-lost.
+  All 30 saved in ~18 s (56 attempts, 26 injected failures), 30 rows / 30 distinct hashes, stored
+  1536×2048 (portrait kept), no `Exif` or `GPS` in stored bytes, shot list 1/4. Timeline, before/after
+  and share flow worked; the logged-out client page showed 2 photos, no scripts, no coordinates;
+  after revoke the page showed the revoked notice and the image returned 404. No console errors
+  beyond the injected failures. Screenshots reviewed; thumbnails raised from 360 to 640 px after
+  they looked soft on the client page.
+- Every fixture torn down; the project holds 0 photos / sessions / sets / photo links / checklist
+  items / objects in `project-photos` afterwards.
+
+STILL NEEDS A HUMAN
+- A real phone on a real jobsite with weak signal: the native camera round-trip per shot, glove
+  reach, and how a 30-photo session feels. Automation set files on the inputs; it did not press a
+  shutter. Time a session by hand as C12/C15 ask.
+- Real-device EXIF orientation: verified with generated Orientation-6 files in Chromium, not with
+  an iPhone or Android camera's own files.
+- The queue is in memory: closing the tab with uploads pending loses them (the page warns). C17.

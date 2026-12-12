@@ -35,7 +35,7 @@ interface Props {
   currentUserId: string | null
 }
 
-interface Gate {
+export interface Gate {
   unsigned: UnsignedChangeOrder[]
   retry: () => Promise<void>
 }
@@ -708,7 +708,7 @@ function EntryList(props: {
   )
 }
 
-function GateDialog({ gate, onCancel }: { gate: Gate; onCancel: () => void }) {
+export function GateDialog({ gate, onCancel }: { gate: Gate; onCancel: () => void }) {
   const [busy, setBusy] = useState(false)
   return (
     <div className="workgate" role="alertdialog" aria-label="Change orders not approved">

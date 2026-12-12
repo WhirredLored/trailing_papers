@@ -31,6 +31,7 @@ import {
   signDocument,
   verifyDocumentSignatures,
   type SigningActor,
+  type DocumentShareLink,
 } from './signature-server'
 import { pdfPageCount } from './signature-pdf'
 
@@ -66,7 +67,7 @@ if (!SUPABASE_URL || !SERVICE_KEY) {
     document: Tables<'document'>
     originalBytes: Uint8Array
     rawToken: string
-    link: Tables<'share_link'>
+    link: DocumentShareLink
   }
   const tenants: Partial<Record<'A' | 'B', Tenant>> = {}
   const extraLinkIds: string[] = []

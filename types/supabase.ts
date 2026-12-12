@@ -1824,6 +1824,310 @@ export type Database = {
           },
         ]
       }
+      photo: {
+        Row: {
+          byte_size: number
+          caption: string | null
+          captured_at: string
+          checklist_label: string | null
+          client_upload_id: string
+          company_id: string
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          device_accuracy_m: number | null
+          device_lat: number | null
+          device_lon: number | null
+          height: number | null
+          id: string
+          internal_only: boolean
+          session_id: string
+          sha256: string
+          sort_order: number
+          storage_path: string
+          thumbnail_path: string
+          updated_at: string
+          uploaded_at: string
+          width: number | null
+        }
+        Insert: {
+          byte_size: number
+          caption?: string | null
+          captured_at: string
+          checklist_label?: string | null
+          client_upload_id: string
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          device_accuracy_m?: number | null
+          device_lat?: number | null
+          device_lon?: number | null
+          height?: number | null
+          id?: string
+          internal_only?: boolean
+          session_id: string
+          sha256: string
+          sort_order?: number
+          storage_path: string
+          thumbnail_path: string
+          updated_at?: string
+          uploaded_at?: string
+          width?: number | null
+        }
+        Update: {
+          byte_size?: number
+          caption?: string | null
+          captured_at?: string
+          checklist_label?: string | null
+          client_upload_id?: string
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          device_accuracy_m?: number | null
+          device_lat?: number | null
+          device_lon?: number | null
+          height?: number | null
+          id?: string
+          internal_only?: boolean
+          session_id?: string
+          sha256?: string
+          sort_order?: number
+          storage_path?: string
+          thumbnail_path?: string
+          updated_at?: string
+          uploaded_at?: string
+          width?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "photo_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "photo_session_fk"
+            columns: ["session_id", "company_id"]
+            isOneToOne: false
+            referencedRelation: "photo_session"
+            referencedColumns: ["id", "company_id"]
+          },
+        ]
+      }
+      photo_checklist_item: {
+        Row: {
+          company_id: string
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          id: string
+          label: string
+          phase_name: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          id?: string
+          label: string
+          phase_name: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          id?: string
+          label?: string
+          phase_name?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "photo_checklist_item_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      photo_session: {
+        Row: {
+          company_id: string
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          ended_at: string | null
+          id: string
+          kind: Database["public"]["Enums"]["photo_session_kind"]
+          notes: string | null
+          phase_id: string
+          project_id: string
+          started_at: string
+          updated_at: string
+          weather_note: string | null
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          ended_at?: string | null
+          id?: string
+          kind?: Database["public"]["Enums"]["photo_session_kind"]
+          notes?: string | null
+          phase_id: string
+          project_id: string
+          started_at?: string
+          updated_at?: string
+          weather_note?: string | null
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          ended_at?: string | null
+          id?: string
+          kind?: Database["public"]["Enums"]["photo_session_kind"]
+          notes?: string | null
+          phase_id?: string
+          project_id?: string
+          started_at?: string
+          updated_at?: string
+          weather_note?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "photo_session_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "photo_session_phase_fk"
+            columns: ["phase_id", "project_id", "company_id"]
+            isOneToOne: false
+            referencedRelation: "phase"
+            referencedColumns: ["id", "project_id", "company_id"]
+          },
+          {
+            foreignKeyName: "photo_session_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "project"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      photo_set: {
+        Row: {
+          company_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          include_location: boolean
+          project_id: string
+          title: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          include_location?: boolean
+          project_id: string
+          title: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          include_location?: boolean
+          project_id?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "photo_set_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "photo_set_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "project"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      photo_set_item: {
+        Row: {
+          company_id: string
+          photo_id: string
+          photo_set_id: string
+          sort_order: number
+        }
+        Insert: {
+          company_id: string
+          photo_id: string
+          photo_set_id: string
+          sort_order?: number
+        }
+        Update: {
+          company_id?: string
+          photo_id?: string
+          photo_set_id?: string
+          sort_order?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "photo_set_item_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "photo_set_item_photo_id_fkey"
+            columns: ["photo_id"]
+            isOneToOne: false
+            referencedRelation: "photo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "photo_set_item_set_fk"
+            columns: ["photo_set_id", "company_id"]
+            isOneToOne: false
+            referencedRelation: "photo_set"
+            referencedColumns: ["id", "company_id"]
+          },
+        ]
+      }
       processed_stripe_event: {
         Row: {
           company_id: string | null
@@ -2042,10 +2346,11 @@ export type Database = {
           company_id: string
           created_at: string
           created_by: string | null
-          document_id: string
+          document_id: string | null
           expires_at: string
           id: string
           last_viewed_at: string | null
+          photo_set_id: string | null
           revoked_at: string | null
           revoked_by: string | null
           token_hash: string
@@ -2055,10 +2360,11 @@ export type Database = {
           company_id: string
           created_at?: string
           created_by?: string | null
-          document_id: string
+          document_id?: string | null
           expires_at?: string
           id?: string
           last_viewed_at?: string | null
+          photo_set_id?: string | null
           revoked_at?: string | null
           revoked_by?: string | null
           token_hash: string
@@ -2068,10 +2374,11 @@ export type Database = {
           company_id?: string
           created_at?: string
           created_by?: string | null
-          document_id?: string
+          document_id?: string | null
           expires_at?: string
           id?: string
           last_viewed_at?: string | null
+          photo_set_id?: string | null
           revoked_at?: string | null
           revoked_by?: string | null
           token_hash?: string
@@ -2090,6 +2397,13 @@ export type Database = {
             columns: ["document_id"]
             isOneToOne: false
             referencedRelation: "document"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "share_link_photo_set_id_fkey"
+            columns: ["photo_set_id"]
+            isOneToOne: false
+            referencedRelation: "photo_set"
             referencedColumns: ["id"]
           },
         ]
@@ -2629,6 +2943,39 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      create_photo_set: {
+        Args: {
+          p_actor: string
+          p_allow_internal: string[]
+          p_company_id: string
+          p_expires_at: string
+          p_include_location: boolean
+          p_photo_ids: string[]
+          p_project_id: string
+          p_title: string
+          p_token_hash: string
+        }
+        Returns: {
+          company_id: string
+          created_at: string
+          created_by: string | null
+          document_id: string | null
+          expires_at: string
+          id: string
+          last_viewed_at: string | null
+          photo_set_id: string | null
+          revoked_at: string | null
+          revoked_by: string | null
+          token_hash: string
+          view_count: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "share_link"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       document_number_text: {
         Args: {
           p_kind: Database["public"]["Enums"]["document_kind"]
@@ -2639,6 +2986,10 @@ export type Database = {
       ensure_default_phase_template: {
         Args: { p_actor: string; p_company_id: string }
         Returns: string
+      }
+      ensure_default_photo_checklists: {
+        Args: { p_actor: string; p_company_id: string }
+        Returns: number
       }
       estimate_line_hours: {
         Args: {
@@ -2864,6 +3215,7 @@ export type Database = {
       purge_document: { Args: { p_document_id: string }; Returns: number }
       purge_invoice: { Args: { p_id: string }; Returns: number }
       purge_project_phases: { Args: { p_project_id: string }; Returns: number }
+      purge_project_photos: { Args: { p_project_id: string }; Returns: number }
       purge_share_link: { Args: { p_share_link_id: string }; Returns: number }
       purge_signatures: { Args: { p_document_id: string }; Returns: number }
       recompute_invoice_payments: {
@@ -3312,6 +3664,13 @@ export type Database = {
         | "other"
       payment_status: "pending" | "succeeded" | "failed" | "canceled"
       phase_status: "not_started" | "in_progress" | "blocked" | "complete"
+      photo_session_kind:
+        | "before"
+        | "progress"
+        | "after"
+        | "issue"
+        | "hidden_condition"
+        | "completion"
       project_status:
         | "lead"
         | "estimating"
@@ -3518,6 +3877,14 @@ export const Constants = {
       ],
       payment_status: ["pending", "succeeded", "failed", "canceled"],
       phase_status: ["not_started", "in_progress", "blocked", "complete"],
+      photo_session_kind: [
+        "before",
+        "progress",
+        "after",
+        "issue",
+        "hidden_condition",
+        "completion",
+      ],
       project_status: [
         "lead",
         "estimating",

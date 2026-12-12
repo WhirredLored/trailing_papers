@@ -9,7 +9,8 @@ import {
   loadVerifiedDocumentBytes,
   sha256Hex,
 } from '@/lib/document-server'
-import { hashShareToken } from '@/lib/share-server'
+import { hashShareToken, type DocumentShareLink } from '@/lib/share-server'
+export type { DocumentShareLink }
 import {
   COUNTERSIGN_INTENT_STATEMENT,
   COUNTERSIGN_INTENT_VERSION,
@@ -80,7 +81,7 @@ export function accessFromRequest(req: IncomingMessage): AccessDetails {
 // ---------------------------------------------------------------------------
 
 export type SigningActor =
-  | { kind: 'client'; link: Tables<'share_link'> }
+  | { kind: 'client'; link: DocumentShareLink }
   | { kind: 'contractor'; userId: string; companyId: string; email: string }
 
 function actorCompany(actor: SigningActor): string {
@@ -88,7 +89,7 @@ function actorCompany(actor: SigningActor): string {
 }
 
 export type LinkLookup =
-  { status: 'active'; link: Tables<'share_link'> } | { status: 'revoked' | 'expired' | 'not_found' }
+  { status: 'active'; link: DocumentShareLink } | { status: 'revoked' | 'expired' | 'not_found' }
 
 /**
  * Resolve a raw share token WITHOUT counting a view.
@@ -104,10 +105,11 @@ export async function lookupShareLink(db: Db, rawToken: string): Promise<LinkLoo
     .select('*')
     .eq('token_hash', hashShareToken(rawToken))
     .maybeSingle()
-  if (!link) return { status: 'not_found' }
+  // A photo-set link (C16) never reaches signing or payment.
+  if (!link || link.document_id === null) return { status: 'not_found' }
   if (link.revoked_at) return { status: 'revoked' }
   if (new Date(link.expires_at).getTime() <= Date.now()) return { status: 'expired' }
-  return { status: 'active', link }
+  return { status: 'active', link: { ...link, document_id: link.document_id } }
 }
 
 // ---------------------------------------------------------------------------

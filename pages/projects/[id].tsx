@@ -10,6 +10,7 @@ import { DRIFT_WARNING_BP, formatDriftBp, reasonLabel, type ContractPicture } fr
 import WorkGateBanner, { type UnsignedChangeOrder } from '@/components/WorkGateBanner'
 import InvoicesPanel from '@/components/InvoicesPanel'
 import PhaseBoard from '@/components/PhaseBoard'
+import PhotoBoard from '@/components/PhotoBoard'
 
 type EstimateSummary = Pick<
   Tables<'estimate'>,
@@ -59,6 +60,11 @@ export default function ProjectDetailPage() {
   useEffect(() => {
     if (id) fetchProject()
   }, [id, fetchProject])
+
+  // C16: the photo capture screen returns here with ?tab=photos.
+  useEffect(() => {
+    if (router.query.tab === 'photos') setActiveTab('photos')
+  }, [router.query.tab])
 
   if (loading)
     return (
@@ -174,11 +180,7 @@ export default function ProjectDetailPage() {
 
           {activeTab === 'estimate' && <EstimatesTab projectId={project.id} />}
 
-          {activeTab === 'photos' && (
-            <div className="settings-section">
-              <p className="field-hint">Photos tab (stubbed for future commit)</p>
-            </div>
-          )}
+          {activeTab === 'photos' && <PhotoBoard projectId={project.id} canManage={canManage} />}
 
           {activeTab === 'money' && (
             <>
