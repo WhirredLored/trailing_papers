@@ -8,6 +8,7 @@ import { formatCents, parseCents } from '@/lib/money'
 import { localIsoDate } from '@/lib/invoice'
 import PaymentsPanel from '@/components/PaymentsPanel'
 import SharePanel from '@/components/SharePanel'
+import NeedsSignal from '@/components/NeedsSignal'
 
 /**
  * One invoice (C13): what it bills, where it leaves the contract, and the
@@ -272,114 +273,119 @@ export default function InvoicePage() {
 
         {canManage && (
           <section className="settings-section co-actions">
-            {inv.status === 'draft' && (
-              <>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  disabled={busy}
-                  onClick={() => act({ action: 'issue', issue_date: localIsoDate() }, 'Issued.')}
-                >
-                  Issue {isCredit ? 'credit note' : 'invoice'}
-                </button>
-                <button
-                  type="button"
-                  className="btn-link"
-                  disabled={busy}
-                  onClick={() => act({}, '', 'DELETE')}
-                >
-                  Discard draft
-                </button>
-                <p className="field-hint">
-                  Issuing allocates the number, freezes the amounts and makes the PDF. The database
-                  refuses it if it would bill past the contract.
-                </p>
-              </>
-            )}
-            {inv.status !== 'draft' && !d.document && (
-              <button
-                type="button"
-                className="btn-secondary"
-                disabled={busy}
-                onClick={() => act({ action: 'document' }, 'PDF generated.')}
-              >
-                Generate PDF
-              </button>
-            )}
-            {d.document && (
-              <>
-                <button type="button" className="btn-secondary" onClick={() => openPdf(false)}>
-                  View PDF
-                </button>
-                <button type="button" className="btn-secondary" onClick={() => openPdf(true)}>
-                  Download
-                </button>
-              </>
-            )}
-            {open && (
-              <>
+            <NeedsSignal>
+              {inv.status === 'draft' && (
+                <>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={busy}
+                    onClick={() => act({ action: 'issue', issue_date: localIsoDate() }, 'Issued.')}
+                  >
+                    Issue {isCredit ? 'credit note' : 'invoice'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-link"
+                    disabled={busy}
+                    onClick={() => act({}, '', 'DELETE')}
+                  >
+                    Discard draft
+                  </button>
+                  <p className="field-hint">
+                    Issuing allocates the number, freezes the amounts and makes the PDF. The
+                    database refuses it if it would bill past the contract.
+                  </p>
+                </>
+              )}
+              {inv.status !== 'draft' && !d.document && (
                 <button
                   type="button"
                   className="btn-secondary"
                   disabled={busy}
-                  onClick={() => {
-                    const msg = window.prompt('Optional note to include in the reminder email:', '')
-                    if (msg === null) return
-                    void act(
-                      { action: 'remind', channel: 'email', message: msg },
-                      'Reminder recorded.',
-                    )
-                  }}
+                  onClick={() => act({ action: 'document' }, 'PDF generated.')}
                 >
-                  Send reminder
+                  Generate PDF
                 </button>
-                <button
-                  type="button"
-                  className="btn-link"
-                  disabled={busy}
-                  onClick={() => {
-                    const msg = window.prompt('What happened? (e.g. "Called, left voicemail")')
-                    if (!msg) return
-                    void act({ action: 'remind', channel: 'logged', message: msg }, 'Logged.')
-                  }}
-                >
-                  Log a call / text
-                </button>
-                <button type="button" className="btn-link" disabled={busy} onClick={creditNote}>
-                  Issue credit note
-                </button>
-                {inv.amount_paid_cents === 0 &&
-                  inv.credited_cents === 0 &&
-                  inv.status === 'issued' && (
-                    <button
-                      type="button"
-                      className="btn-link"
-                      disabled={busy}
-                      onClick={() => {
-                        const why = window.prompt(
-                          'Why is this invoice being voided? (The number is kept, never reused.)',
-                        )
-                        if (!why) return
-                        void act({ action: 'void', reason: why }, 'Voided.')
-                      }}
-                    >
-                      Void
-                    </button>
-                  )}
-                <button
-                  type="button"
-                  className="btn-link"
-                  disabled={busy}
-                  onClick={() => {
-                    const why = window.prompt('Why is this balance being written off?')
-                    if (!why) return
-                    void act({ action: 'write_off', reason: why }, 'Written off.')
-                  }}
-                >
-                  Write off
-                </button>
-              </>
-            )}
+              )}
+              {d.document && (
+                <>
+                  <button type="button" className="btn-secondary" onClick={() => openPdf(false)}>
+                    View PDF
+                  </button>
+                  <button type="button" className="btn-secondary" onClick={() => openPdf(true)}>
+                    Download
+                  </button>
+                </>
+              )}
+              {open && (
+                <>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      const msg = window.prompt(
+                        'Optional note to include in the reminder email:',
+                        '',
+                      )
+                      if (msg === null) return
+                      void act(
+                        { action: 'remind', channel: 'email', message: msg },
+                        'Reminder recorded.',
+                      )
+                    }}
+                  >
+                    Send reminder
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-link"
+                    disabled={busy}
+                    onClick={() => {
+                      const msg = window.prompt('What happened? (e.g. "Called, left voicemail")')
+                      if (!msg) return
+                      void act({ action: 'remind', channel: 'logged', message: msg }, 'Logged.')
+                    }}
+                  >
+                    Log a call / text
+                  </button>
+                  <button type="button" className="btn-link" disabled={busy} onClick={creditNote}>
+                    Issue credit note
+                  </button>
+                  {inv.amount_paid_cents === 0 &&
+                    inv.credited_cents === 0 &&
+                    inv.status === 'issued' && (
+                      <button
+                        type="button"
+                        className="btn-link"
+                        disabled={busy}
+                        onClick={() => {
+                          const why = window.prompt(
+                            'Why is this invoice being voided? (The number is kept, never reused.)',
+                          )
+                          if (!why) return
+                          void act({ action: 'void', reason: why }, 'Voided.')
+                        }}
+                      >
+                        Void
+                      </button>
+                    )}
+                  <button
+                    type="button"
+                    className="btn-link"
+                    disabled={busy}
+                    onClick={() => {
+                      const why = window.prompt('Why is this balance being written off?')
+                      if (!why) return
+                      void act({ action: 'write_off', reason: why }, 'Written off.')
+                    }}
+                  >
+                    Write off
+                  </button>
+                </>
+              )}
+            </NeedsSignal>
           </section>
         )}
 

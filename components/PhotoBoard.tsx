@@ -1,6 +1,9 @@
 import { useRouter } from 'next/router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { authHeaders } from '@/lib/supabase-browser'
+import Link from 'next/link'
+import { authHeaders, currentAuth } from '@/lib/supabase-browser'
+import { enqueue } from '@/lib/offline/engine'
+import { useLanded, useOnline, useSyncQueue } from '@/lib/offline/hooks'
 import { formatDateStable } from '@/lib/dates'
 import {
   PHOTO_SESSION_KINDS,
@@ -21,6 +24,10 @@ import type { UnsignedChangeOrder } from '@/components/WorkGateBanner'
  *
  * Photos are evidence. Nothing here edits an image, its time or its place —
  * only a caption, and (office only) whether a client may see it.
+ *
+ * With no signal (C17) a session still starts: its id is made on the phone
+ * and it is queued, so the capture screen opens at once and its photos queue
+ * behind it. Sessions and photos waiting to sync are listed here.
  */
 
 interface Props {
@@ -118,6 +125,13 @@ export default function PhotoBoard({ projectId, canManage }: Props) {
   useEffect(() => {
     void load()
   }, [load])
+  useLanded(projectId, load)
+
+  const snap = useSyncQueue()
+  const pendingSessions = snap.items.filter(
+    (i) => i.projectId === projectId && i.kind === 'photo_session',
+  )
+  const pendingPhotos = snap.items.filter((i) => i.projectId === projectId && i.kind === 'photo')
 
   const groups = useMemo(
     () =>
@@ -143,6 +157,24 @@ export default function PhotoBoard({ projectId, canManage }: Props) {
   return (
     <div className="pb">
       {error && <p className="error-msg">{error}</p>}
+
+      {(pendingSessions.length > 0 || pendingPhotos.length > 0) && (
+        <div className="offline-pending" data-testid="pending-photos">
+          <strong>
+            {pendingPhotos.length} photo{pendingPhotos.length === 1 ? '' : 's'} on this phone,
+            waiting to sync
+          </strong>
+          {pendingSessions.length > 0 && (
+            <ul>
+              {pendingSessions.map((i) => (
+                <li key={i.id}>
+                  <Link href={`/projects/${projectId}/photos/${i.id}`}>{i.label}</Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {board.phases.length === 0 ? (
         <p className="field-hint">
@@ -339,15 +371,70 @@ function StartSession({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [gate, setGate] = useState<Gate | null>(null)
+  const online = useOnline()
+  // One id per session, made here: a retry or the offline queue reuses it.
+  const sessionId = useRef<string>('')
+  useEffect(() => {
+    sessionId.current = ''
+  }, [phaseId, kind])
+
+  const startOffline = async () => {
+    const auth = await currentAuth()
+    if (!auth) throw new Error('Sign in again to keep working offline.')
+    const id = sessionId.current
+    const phaseName = board.phases.find((p) => p.id === phaseId)?.name ?? 'phase'
+    await enqueue({
+      // The queue item shares the session's id, so its photos can wait on it.
+      id,
+      kind: 'photo_session',
+      userId: auth.userId,
+      projectId,
+      label: `Photo session · ${phaseName} · ${kindLabel(kind)}`,
+      request: {
+        method: 'POST',
+        url: `/api/project/${projectId}/photos`,
+        body: {
+          id,
+          phase_id: phaseId,
+          kind,
+          started_at: new Date().toISOString(),
+          captured_offline: true,
+          work_gate_offline: true,
+        },
+      },
+    })
+    sessionId.current = ''
+    onStarted(id)
+  }
 
   const start = async (ack: boolean) => {
     setBusy(true)
     setError(null)
+    if (!sessionId.current) sessionId.current = crypto.randomUUID()
     try {
-      const r = await call(`/api/project/${projectId}/photos`, {
-        method: 'POST',
-        body: { phase_id: phaseId, kind, work_gate_acknowledged: ack || undefined },
-      })
+      if (!online) {
+        await startOffline()
+        return
+      }
+      let r: Awaited<ReturnType<typeof call>>
+      try {
+        r = await call(`/api/project/${projectId}/photos`, {
+          method: 'POST',
+          body: {
+            id: sessionId.current,
+            phase_id: phaseId,
+            kind,
+            work_gate_acknowledged: ack || undefined,
+          },
+        })
+      } catch (err) {
+        // No answer at all: the signal dropped. Keep going on the phone.
+        if (err instanceof TypeError) {
+          await startOffline()
+          return
+        }
+        throw err
+      }
       if (r.status === 409 && Array.isArray(r.body.work_gate)) {
         setGate({
           unsigned: r.body.work_gate as UnsignedChangeOrder[],
@@ -359,6 +446,7 @@ function StartSession({
         return
       }
       if (!r.ok) throw new Error((r.body.error as string) ?? 'Could not start.')
+      sessionId.current = ''
       onStarted(r.body.id as string)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not start.')

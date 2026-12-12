@@ -2925,3 +2925,154 @@ html {
 .pset-tag { font-weight: 600; color: #222; }
 .pset-caption { margin: .25rem 0 0; }
 .pset-loc { margin: .2rem 0 0; font-size: .8rem; color: #555; }
+
+/* ─── C17 offline sync ───────────────────────────────────────────────────── */
+
+.sync-pill {
+  position: fixed;
+  right: 0.75rem;
+  bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  z-index: 60;
+  min-height: 2.75rem;
+  padding: 0.55rem 1rem;
+  border-radius: 999px;
+  border: 0;
+  background: #0f172a;
+  color: #fff;
+  font-weight: 600;
+  font-size: 0.95rem;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+}
+.sync-pill--offline {
+  background: #475569;
+}
+.sync-pill--warn {
+  background: #b45309;
+}
+.sync-pill--failed {
+  background: #b91c1c;
+}
+.sync-panel {
+  position: fixed;
+  left: 0.5rem;
+  right: 0.5rem;
+  bottom: calc(4rem + env(safe-area-inset-bottom));
+  z-index: 61;
+  max-height: 70dvh;
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.75rem;
+  padding: 1rem;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.25);
+}
+@media (min-width: 640px) {
+  .sync-panel {
+    left: auto;
+    width: 26rem;
+  }
+}
+.sync-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.sync-panel-head .field-hint {
+  flex: 1 1 100%;
+}
+.sync-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sync-item {
+  padding: 0.6rem 0;
+  border-top: 1px solid #e2e8f0;
+}
+.sync-item--failed .sync-item-label {
+  color: #b91c1c;
+}
+.sync-item-label {
+  font-weight: 600;
+}
+.sync-item-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+.sync-warn,
+.sync-notice {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-radius: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  margin: 0 0 0.75rem;
+}
+.sync-saved {
+  margin-top: 1rem;
+  border-top: 1px solid #e2e8f0;
+  padding-top: 0.75rem;
+}
+.sync-saved ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.1rem;
+}
+.sync-evicted {
+  position: sticky;
+  top: 0;
+  z-index: 62;
+  background: #b91c1c;
+  color: #fff;
+  padding: 0.85rem 1rem;
+  line-height: 1.45;
+}
+.sync-evicted button {
+  display: block;
+  margin-top: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.9rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: #fff;
+  color: #b91c1c;
+  font-weight: 600;
+}
+.offline-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0.75rem;
+}
+.offline-badge {
+  display: inline-block;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+  padding: 0.2rem 0.65rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.needs-signal {
+  display: block;
+  color: #92400e;
+  font-size: 0.875rem;
+  margin-top: 0.35rem;
+}
+.offline-pending {
+  background: #f1f5f9;
+  border: 1px dashed #94a3b8;
+  border-radius: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  margin: 0.5rem 0;
+}
+.signal-gate {
+  display: contents;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}

@@ -1649,3 +1649,78 @@ STILL NEEDS A HUMAN
 - Real-device EXIF orientation: verified with generated Orientation-6 files in Chromium, not with
   an iPhone or Android camera's own files.
 - The queue is in memory: closing the tab with uploads pending loses them (the page warns). C17.
+
+## C17 — offline field capture with an idempotent sync queue (2026-12-12)
+
+BUILT
+- PWA: `public/manifest.webmanifest` (standalone, portrait, start at /clients, 192/512/maskable
+  icons), `_document` links, hand-written `public/sw.js` (app shell cache-first, pages and API reads
+  network-first with fallback, writes never intercepted, client pages / sign-in / payments /
+  document downloads never cached), `public/offline.html`.
+- "Make available offline" per project (`components/OfflineSave.tsx`, `lib/offline/warm.ts`): saves
+  the project's pages, their code, phases, photo board, 80 newest thumbnails, open sessions,
+  change orders, estimates and invoices; shows "✓ Available offline · saved <time>" and refreshes
+  quietly when an hour old.
+- Offline queue in IndexedDB (`lib/offline/idb.ts`, `queue.ts`, `engine.ts`): photos as Blobs,
+  sessions, finished timer runs, stops of a server timer, hand entries, phase status/notes,
+  session notes/weather, quick change orders, session ends. Each item is one idempotent request
+  keyed by an id the phone made; photos wait on their session. Sync on reconnect, foreground,
+  every 30 s, on enqueue and on "Sync now"; two at a time, back-off, a failure never blocks
+  others; failed items stay visible with Retry / Discard (confirmed). Web Lock across tabs.
+- `components/SyncStatus.tsx` on every staff page: pill with queue depth, panel with each item's
+  state, Sync now, projects saved for offline, storage warning, red eviction banner.
+- Server: migration `20261212000000_offline_sync.sql` (sync_receipt, per-field changed-at columns
+  and triggers, captured_offline flags, change_order.client_capture_id, `apply_field_write`,
+  `create_change_order_capture`, `purge_sync_receipts`); `POST /api/sync/field-write`; ids accepted
+  on session / time entry / quick change order routes; `DELETE /api/time-entry/timer { entry_id,
+  ended_at }`; `work_gate.offline_capture`.
+- Hard boundary: issue / void / credit / PDF actions and the signature, share and payment panels sit
+  in `components/NeedsSignal.tsx` — disabled offline with "Needs signal — this creates a legal record."
+
+VERIFIED (observed)
+- `build` 0, `lint` 0, `typecheck` 0, `test` **29 files / 622 passed** (was 27 / 582): +14 unit
+  (`lib/offline/queue.test.ts`), +21 live (`test:offline`), +5 isolation (`test:isolation` 105 → 110:
+  sync_receipt read isolation both ways, browser insert refused, service-role update/delete refused).
+  `test:photos` and the other live suites still pass inside the full run. Service-role key 0 times
+  in `.next/static`.
+- Live suite: a session created with the phone's id and past start time, replayed, is one row with
+  captured_offline; its photo uploaded three times is one row; an offline timer replayed is one
+  entry (source timer, created_offline); another user or company reusing an entry/session id gets
+  409; a server timer stopped "2 s ago" ends exactly then, a replay changes nothing, a future stop is
+  clamped to now, company B cannot stop A's timer (404); LWW: the later tap wins regardless of sync
+  order and the loser is in audit (lost_value / kept_value), a newer write records replaced_value,
+  an office edit made after an offline one is not overwritten by its late sync, a replay returns
+  the first outcome and adds no audit or receipt, a phone clock a day ahead does not win the next
+  conflict; session weather applies; non-capture fields refused; company B gets 404 on A's phase;
+  a quick change order sent three times is one draft, one line, one stored photo; a project with
+  no approved estimate still refuses; the offline work gate proceeds and records
+  `work_gate.offline_capture`, while with signal the warning is still required.
+- Airplane-mode run in headless Chromium at Pixel 7 size, throwaway tenant, production build:
+  saved the project for offline, went offline, reloaded — the project opened from the phone; set
+  Demo to In progress; ran a phone timer on Water barrier ~3 s and stopped it; started a Siding
+  photo session offline and added 20 photos; typed session notes; drafted a quick change order with
+  a photo. Server had 0 rows of any of it while offline; the phone held 26 queued items and they
+  survived a reload; Sync now was disabled. Back online, with 4 photo responses dropped after the
+  server stored them: **20 photos / 20 distinct hashes, 1 session (offline, notes synced, ended),
+  1 time entry (timer, created_offline), 1 change order (offline draft with photo), Demo
+  in_progress** — exactly once. Then, with an issued change order and an issued invoice open,
+  losing signal disabled the share/sign button and the record-payment button with the reason shown.
+  16/16 checks, no console errors beyond the offline ones, teardown clean. Screenshots reviewed.
+- That run found three defects the unit and live tests could not: route chunks cached under a key
+  that never matched offline (page stuck on prerendered "Loading…"); `getSession()` able to hang
+  offline; the capture screen reading a FileList after the input had cleared it. All fixed and
+  re-run green.
+- All fixtures torn down: 0 `c17-*` companies or users, 0 sync receipts, 0 objects in
+  `project-photos` / `change-order-photos` afterwards.
+
+STILL NEEDS A HUMAN
+- The acceptance on a real phone: airplane mode on an Android, 20 real shutter presses, hours,
+  status, a change order, then signal back. Automation set files on inputs and emulated offline.
+- Installing it: open the deployed HTTPS site in Chrome on the Android and use Install app. The
+  manifest and service worker are in place; installability was not checked on a device (there is
+  no deployment yet).
+- Weak, flapping signal for real, and a phone left offline long enough (over an hour) for the
+  access token to expire, then reconnecting.
+- The storage-pressure warning and the eviction banner have unit-tested logic but were not
+  triggered in a browser; real eviction cannot be produced on demand.
+- Two tabs syncing at once (the Web Lock path) was not exercised.

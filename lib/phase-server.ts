@@ -344,7 +344,7 @@ export function parsePhasePatch(body: unknown, role: AuthUser['role']): PhasePat
   const b = (body ?? {}) as Record<string, unknown>
   const patch: PhasePatch = {}
   for (const key of Object.keys(b)) {
-    if (key === 'work_gate_acknowledged') continue
+    if (key === 'work_gate_acknowledged' || key === 'work_gate_offline') continue
     if (
       !['name', 'status', 'estimated_hours', 'scheduled_date', 'notes', 'sort_order'].includes(key)
     ) {
@@ -677,11 +677,67 @@ export async function stopTimer(
   return { ok: true, stopped: row && row.id ? row : null }
 }
 
-export function parseManualEntry(
-  body: unknown,
-  now: Date,
-): { phaseId: string; startedAt: string; endedAt: string; note: string | null } | string {
+/**
+ * C17: stop one specific running entry at the moment the phone recorded,
+ * replayed from the offline queue. Idempotent: an entry already finished
+ * (by this replay or by a stop made elsewhere) is left exactly as it is.
+ * The time is clamped between one second after the start and now, so a
+ * phone clock running ahead cannot end an entry in the future.
+ */
+export async function stopTimerAt(
+  db: Db,
+  params: { companyId: string; userId: string; entryId: string; endedAt: string },
+): Promise<Outcome<{ stopped: TimeEntry | null; alreadyStopped: boolean }>> {
+  const { data: entry, error } = await db
+    .from('time_entry')
+    .select('*')
+    .eq('company_id', params.companyId)
+    .eq('user_id', params.userId)
+    .eq('id', params.entryId)
+    .maybeSingle()
+  if (error) return dbError(error, 'Timer not stopped.')
+  if (!entry) return { ok: false, status: 404, error: 'Timer not found.' }
+  if (entry.ended_at !== null || entry.deleted_at !== null) {
+    return { ok: true, stopped: null, alreadyStopped: true }
+  }
+  const asked = new Date(params.endedAt).getTime()
+  const floor = new Date(entry.started_at).getTime() + 1000
+  const endedAt = new Date(Math.max(floor, Math.min(Date.now(), asked))).toISOString()
+  const { data: rows, error: upErr } = await db
+    .from('time_entry')
+    .update({ ended_at: endedAt })
+    .eq('id', entry.id)
+    .is('ended_at', null)
+    .select('*')
+  if (upErr) return dbError(upErr, 'Timer not stopped.')
+  const row = (rows ?? [])[0] as TimeEntry | undefined
+  return { ok: true, stopped: row ?? null, alreadyStopped: !row }
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export interface ManualEntryInput {
+  phaseId: string
+  startedAt: string
+  endedAt: string
+  note: string | null
+  /** C17: the phone's id for this entry — the idempotency key for a queued sync. */
+  id: string | null
+  /** C17: a timer run on the phone with no signal, synced as a finished entry. */
+  source: 'manual' | 'timer'
+  createdOffline: boolean
+}
+
+export function parseManualEntry(body: unknown, now: Date): ManualEntryInput | string {
   const b = (body ?? {}) as Record<string, unknown>
+  let id: string | null = null
+  if (b.id !== undefined && b.id !== null) {
+    if (typeof b.id !== 'string' || !UUID_RE.test(b.id)) return 'Invalid entry id.'
+    id = b.id.toLowerCase()
+  }
+  const createdOffline = b.created_offline === true
+  // Only a timer kept on the phone offline arrives finished with source "timer".
+  const source = b.source === 'timer' && createdOffline ? 'timer' : 'manual'
   if (typeof b.phase_id !== 'string' || b.phase_id.length === 0) return 'Pick a phase.'
   if (typeof b.started_at !== 'string' || typeof b.ended_at !== 'string')
     return 'Enter a start and an end time.'
@@ -697,6 +753,9 @@ export function parseManualEntry(
     startedAt: new Date(b.started_at).toISOString(),
     endedAt: new Date(b.ended_at).toISOString(),
     note,
+    id,
+    source,
+    createdOffline,
   }
 }
 
@@ -709,11 +768,30 @@ export async function createManualEntry(
     startedAt: string
     endedAt: string
     note: string | null
+    id?: string | null
+    source?: 'manual' | 'timer'
+    createdOffline?: boolean
   },
-): Promise<Outcome<{ entry: TimeEntry }>> {
+): Promise<Outcome<{ entry: TimeEntry; duplicate: boolean }>> {
+  // A queued entry that already synced is returned, not logged twice. Checked
+  // before the insert: a replay would otherwise "overlap" its own first copy.
+  if (params.id) {
+    const { data: existing } = await db
+      .from('time_entry')
+      .select('*')
+      .eq('id', params.id)
+      .maybeSingle()
+    if (existing) {
+      if (existing.company_id !== params.companyId || existing.user_id !== params.userId) {
+        return { ok: false, status: 409, error: 'That entry id is already in use.' }
+      }
+      return { ok: true, entry: existing, duplicate: true }
+    }
+  }
   const { data, error } = await db
     .from('time_entry')
     .insert({
+      ...(params.id ? { id: params.id } : {}),
       company_id: params.companyId,
       project_id: params.phase.project_id,
       phase_id: params.phase.id,
@@ -721,13 +799,24 @@ export async function createManualEntry(
       started_at: params.startedAt,
       ended_at: params.endedAt,
       note: params.note,
-      source: 'manual',
+      source: params.source ?? 'manual',
+      created_offline: params.createdOffline ?? false,
       created_by: params.userId,
     })
     .select('*')
     .single()
+  if (error?.code === '23505' && params.id) {
+    const { data: raced } = await db
+      .from('time_entry')
+      .select('*')
+      .eq('id', params.id)
+      .maybeSingle()
+    if (raced && raced.company_id === params.companyId && raced.user_id === params.userId) {
+      return { ok: true, entry: raced, duplicate: true }
+    }
+  }
   if (error || !data) return dbError(error, 'Time not logged.')
-  return { ok: true, entry: data }
+  return { ok: true, entry: data, duplicate: false }
 }
 
 /** Soft delete with attribution (Law 8). Crew may delete only their own. */
@@ -785,7 +874,10 @@ export async function passWorkGate(
 ): Promise<GateResult> {
   const contract = await loadProjectContract(db, { companyId: caller.companyId, projectId })
   if (contract.unsigned.length === 0) return { proceed: true }
-  if (req.body?.work_gate_acknowledged !== true) {
+  // C17: work captured with no signal could not have shown the warning. It is
+  // never refused (warn, never block); the sync records that it happened.
+  const offline = req.body?.work_gate_offline === true
+  if (!offline && req.body?.work_gate_acknowledged !== true) {
     return {
       proceed: false,
       status: 409,
@@ -804,6 +896,7 @@ export async function passWorkGate(
     context,
     ip: access.ip,
     userAgent: access.userAgent,
+    offline,
   })
   if (!ack.ok) return { proceed: false, status: ack.status, body: { error: ack.error } }
   return { proceed: true }

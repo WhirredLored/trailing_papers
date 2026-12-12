@@ -382,7 +382,9 @@ export type Database = {
       change_order: {
         Row: {
           capture_photo_path: string | null
+          captured_offline: boolean
           captured_via: string
+          client_capture_id: string | null
           client_signature_id: string | null
           company_id: string
           created_at: string
@@ -414,7 +416,9 @@ export type Database = {
         }
         Insert: {
           capture_photo_path?: string | null
+          captured_offline?: boolean
           captured_via?: string
+          client_capture_id?: string | null
           client_signature_id?: string | null
           company_id: string
           created_at?: string
@@ -446,7 +450,9 @@ export type Database = {
         }
         Update: {
           capture_photo_path?: string | null
+          captured_offline?: boolean
           captured_via?: string
+          client_capture_id?: string | null
           client_signature_id?: string | null
           company_id?: string
           created_at?: string
@@ -1627,11 +1633,13 @@ export type Database = {
           id: string
           name: string
           notes: string | null
+          notes_changed_at: string | null
           project_id: string
           scheduled_date: string | null
           sort_order: number
           source_template_id: string | null
           status: Database["public"]["Enums"]["phase_status"]
+          status_changed_at: string | null
           updated_at: string
         }
         Insert: {
@@ -1646,11 +1654,13 @@ export type Database = {
           id?: string
           name: string
           notes?: string | null
+          notes_changed_at?: string | null
           project_id: string
           scheduled_date?: string | null
           sort_order?: number
           source_template_id?: string | null
           status?: Database["public"]["Enums"]["phase_status"]
+          status_changed_at?: string | null
           updated_at?: string
         }
         Update: {
@@ -1665,11 +1675,13 @@ export type Database = {
           id?: string
           name?: string
           notes?: string | null
+          notes_changed_at?: string | null
           project_id?: string
           scheduled_date?: string | null
           sort_order?: number
           source_template_id?: string | null
           status?: Database["public"]["Enums"]["phase_status"]
+          status_changed_at?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -1969,6 +1981,7 @@ export type Database = {
       }
       photo_session: {
         Row: {
+          captured_offline: boolean
           company_id: string
           created_at: string
           created_by: string | null
@@ -1978,13 +1991,16 @@ export type Database = {
           id: string
           kind: Database["public"]["Enums"]["photo_session_kind"]
           notes: string | null
+          notes_changed_at: string | null
           phase_id: string
           project_id: string
           started_at: string
           updated_at: string
+          weather_changed_at: string | null
           weather_note: string | null
         }
         Insert: {
+          captured_offline?: boolean
           company_id: string
           created_at?: string
           created_by?: string | null
@@ -1994,13 +2010,16 @@ export type Database = {
           id?: string
           kind?: Database["public"]["Enums"]["photo_session_kind"]
           notes?: string | null
+          notes_changed_at?: string | null
           phase_id: string
           project_id: string
           started_at?: string
           updated_at?: string
+          weather_changed_at?: string | null
           weather_note?: string | null
         }
         Update: {
+          captured_offline?: boolean
           company_id?: string
           created_at?: string
           created_by?: string | null
@@ -2010,10 +2029,12 @@ export type Database = {
           id?: string
           kind?: Database["public"]["Enums"]["photo_session_kind"]
           notes?: string | null
+          notes_changed_at?: string | null
           phase_id?: string
           project_id?: string
           started_at?: string
           updated_at?: string
+          weather_changed_at?: string | null
           weather_note?: string | null
         }
         Relationships: [
@@ -2544,6 +2565,47 @@ export type Database = {
           },
         ]
       }
+      sync_receipt: {
+        Row: {
+          client_id: string
+          company_id: string
+          created_at: string
+          created_by: string | null
+          detail: NonNullable<Json>
+          entity_id: string | null
+          kind: string
+          outcome: string
+        }
+        Insert: {
+          client_id: string
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          detail?: NonNullable<Json>
+          entity_id?: string | null
+          kind: string
+          outcome: string
+        }
+        Update: {
+          client_id?: string
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          detail?: NonNullable<Json>
+          entity_id?: string | null
+          kind?: string
+          outcome?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sync_receipt_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       time_entry: {
         Row: {
           company_id: string
@@ -2634,6 +2696,19 @@ export type Database = {
           p_kind: Database["public"]["Enums"]["document_kind"]
         }
         Returns: number
+      }
+      apply_field_write: {
+        Args: {
+          p_actor: string
+          p_changed_at: string
+          p_client_id: string
+          p_company_id: string
+          p_entity: string
+          p_entity_id: string
+          p_field: string
+          p_value: string
+        }
+        Returns: Json
       }
       apply_phase_template: {
         Args: {
@@ -2803,6 +2878,58 @@ export type Database = {
         Returns: {
           capture_photo_path: string | null
           captured_via: string
+          client_signature_id: string | null
+          company_id: string
+          created_at: string
+          created_by: string | null
+          declined_at: string | null
+          description: string | null
+          estimate_id: string
+          id: string
+          issued_at: string | null
+          new_contract_cents: number | null
+          number: number
+          original_contract_cents: number | null
+          pdf_document_id: string | null
+          prior_changes_cents: number | null
+          project_id: string
+          reason: Database["public"]["Enums"]["change_order_reason"]
+          schedule_impact_days: number
+          status: Database["public"]["Enums"]["change_order_status"]
+          subtotal_cents: number
+          tax_cents: number
+          tax_rate_bp: number
+          taxable_subtotal_cents: number
+          title: string
+          total_cents: number
+          updated_at: string
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "change_order"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_change_order_capture: {
+        Args: {
+          p_actor: string
+          p_captured_offline: boolean
+          p_client_capture_id: string
+          p_company_id: string
+          p_description: string
+          p_photo_path: string
+          p_project_id: string
+          p_title: string
+        }
+        Returns: {
+          capture_photo_path: string | null
+          captured_offline: boolean
+          captured_via: string
+          client_capture_id: string | null
           client_signature_id: string | null
           company_id: string
           created_at: string
@@ -3218,6 +3345,7 @@ export type Database = {
       purge_project_photos: { Args: { p_project_id: string }; Returns: number }
       purge_share_link: { Args: { p_share_link_id: string }; Returns: number }
       purge_signatures: { Args: { p_document_id: string }; Returns: number }
+      purge_sync_receipts: { Args: { p_company_id: string }; Returns: number }
       recompute_invoice_payments: {
         Args: { p_invoice_id: string }
         Returns: {

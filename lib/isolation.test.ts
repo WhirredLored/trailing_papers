@@ -413,7 +413,12 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
       // this suite proves; Storage RLS is covered by lib/photo-db.test.ts.
       const { data: psess, error: psErr } = await admin
         .from('photo_session')
-        .insert({ company_id: companyId, project_id: pj!.id, phase_id: phase!.id, kind: 'progress' })
+        .insert({
+          company_id: companyId,
+          project_id: pj!.id,
+          phase_id: phase!.id,
+          kind: 'progress',
+        })
         .select('id')
         .single()
       expect(psErr, `${label} photo_session insert: ${psErr?.message}`).toBeNull()
@@ -448,6 +453,17 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
         .from('photo_set_item')
         .insert({ photo_set_id: pset!.id, photo_id: pho!.id, company_id: companyId })
       expect(psiErr, `${label} photo_set_item insert: ${psiErr?.message}`).toBeNull()
+
+      // C17. A sync receipt for an offline change to that phase.
+      const { error: srErr } = await admin.from('sync_receipt').insert({
+        company_id: companyId,
+        client_id: randomUUID(),
+        kind: 'phase.status',
+        entity_id: phase!.id,
+        outcome: 'applied',
+        detail: {},
+      })
+      expect(srErr, `${label} sync_receipt insert: ${srErr?.message}`).toBeNull()
 
       if (label === 'A') {
         phaseAId = phase!.id
@@ -536,6 +552,8 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
       for (const p of projects ?? [])
         await admin.rpc('purge_project_photos', { p_project_id: p.id })
       await admin.from('photo_checklist_item').delete().eq('company_id', companyId)
+      // C17: receipts are append-only; only the purge path may clear them.
+      await admin.rpc('purge_sync_receipts', { p_company_id: companyId })
       for (const p of projects ?? [])
         await admin.rpc('purge_project_phases', { p_project_id: p.id })
       await admin.from('phase_template').delete().eq('company_id', companyId)
@@ -920,27 +938,43 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
   // ─── C12: change_order and change_order_line ──────────────────────────────
   describe('change_order table — cross-tenant isolation', () => {
     it('user A can read company A change orders', async () => {
-      const { data, error } = await clientA.from('change_order').select('*').eq('id', changeOrderAId)
+      const { data, error } = await clientA
+        .from('change_order')
+        .select('*')
+        .eq('id', changeOrderAId)
       expect(error).toBeNull()
       expect(data).toHaveLength(1)
       expect(data![0]!.company_id).toBe(companyAId)
     })
 
     it('user A cannot read company B change orders', async () => {
-      const { data, error } = await clientA.from('change_order').select('*').eq('id', changeOrderBId)
+      const { data, error } = await clientA
+        .from('change_order')
+        .select('*')
+        .eq('id', changeOrderBId)
       expect(error).toBeNull()
       expect(data).toHaveLength(0)
     })
 
     it('user B cannot read company A change orders', async () => {
-      const { data, error } = await clientB.from('change_order').select('*').eq('id', changeOrderAId)
+      const { data, error } = await clientB
+        .from('change_order')
+        .select('*')
+        .eq('id', changeOrderAId)
       expect(error).toBeNull()
       expect(data).toHaveLength(0)
     })
 
     it('an authenticated user cannot write change orders directly, even for their own company', async () => {
-      const { error } = await clientA.from('change_order').update({ title: 'Forged' }).eq('id', changeOrderAId)
-      const { data } = await clientA.from('change_order').select('title').eq('id', changeOrderAId).single()
+      const { error } = await clientA
+        .from('change_order')
+        .update({ title: 'Forged' })
+        .eq('id', changeOrderAId)
+      const { data } = await clientA
+        .from('change_order')
+        .select('title')
+        .eq('id', changeOrderAId)
+        .single()
       expect(error !== null || data!.title !== 'Forged').toBe(true)
       expect(data!.title).not.toBe('Forged')
     })
@@ -948,19 +982,28 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
 
   describe('change_order_line table — cross-tenant isolation', () => {
     it('user A can read company A change order lines', async () => {
-      const { data, error } = await clientA.from('change_order_line').select('*').eq('change_order_id', changeOrderAId)
+      const { data, error } = await clientA
+        .from('change_order_line')
+        .select('*')
+        .eq('change_order_id', changeOrderAId)
       expect(error).toBeNull()
       expect(data?.length).toBeGreaterThan(0)
     })
 
     it('user A cannot read company B change order lines', async () => {
-      const { data, error } = await clientA.from('change_order_line').select('*').eq('change_order_id', changeOrderBId)
+      const { data, error } = await clientA
+        .from('change_order_line')
+        .select('*')
+        .eq('change_order_id', changeOrderBId)
       expect(error).toBeNull()
       expect(data).toHaveLength(0)
     })
 
     it('user B cannot read company A change order lines', async () => {
-      const { data, error } = await clientB.from('change_order_line').select('*').eq('change_order_id', changeOrderAId)
+      const { data, error } = await clientB
+        .from('change_order_line')
+        .select('*')
+        .eq('change_order_id', changeOrderAId)
       expect(error).toBeNull()
       expect(data).toHaveLength(0)
     })
@@ -973,20 +1016,29 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
   ] as const) {
     describe(`${table} table — cross-tenant isolation`, () => {
       it(`user A can read company A ${table} rows`, async () => {
-        const { data, error } = await clientA.from(table).select('company_id').filter(column, 'eq', invoiceAId)
+        const { data, error } = await clientA
+          .from(table)
+          .select('company_id')
+          .filter(column, 'eq', invoiceAId)
         expect(error).toBeNull()
         expect(data?.length).toBeGreaterThan(0)
         data!.forEach((row) => expect(row.company_id).toBe(companyAId))
       })
 
       it(`user A cannot read company B ${table} rows`, async () => {
-        const { data, error } = await clientA.from(table).select('company_id').filter(column, 'eq', invoiceBId)
+        const { data, error } = await clientA
+          .from(table)
+          .select('company_id')
+          .filter(column, 'eq', invoiceBId)
         expect(error).toBeNull()
         expect(data).toHaveLength(0)
       })
 
       it(`user B cannot read company A ${table} rows`, async () => {
-        const { data, error } = await clientB.from(table).select('company_id').filter(column, 'eq', invoiceAId)
+        const { data, error } = await clientB
+          .from(table)
+          .select('company_id')
+          .filter(column, 'eq', invoiceAId)
         expect(error).toBeNull()
         expect(data).toHaveLength(0)
       })
@@ -996,79 +1048,6 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
   for (const [table, column, ids] of [
     ['payment', 'invoice_id', () => [invoiceAId, invoiceBId]],
     ['company_payment_account', 'company_id', () => [companyAId, companyBId]],
-  ] as const) {
-    describe(`${table} table — cross-tenant isolation`, () => {
-      it(`user A can read company A ${table} rows`, async () => {
-        const { data, error } = await clientA.from(table).select('company_id').filter(column, 'eq', ids()[0])
-        expect(error).toBeNull()
-        expect(data?.length).toBeGreaterThan(0)
-        data!.forEach((row) => expect(row.company_id).toBe(companyAId))
-      })
-
-      it(`user A cannot read company B ${table} rows`, async () => {
-        const { data, error } = await clientA.from(table).select('company_id').filter(column, 'eq', ids()[1])
-        expect(error).toBeNull()
-        expect(data).toHaveLength(0)
-      })
-
-      it(`user B cannot read company A ${table} rows`, async () => {
-        const { data, error } = await clientB.from(table).select('company_id').filter(column, 'eq', ids()[0])
-        expect(error).toBeNull()
-        expect(data).toHaveLength(0)
-      })
-    })
-  }
-
-  describe('payment_refund and payment writes — cross-tenant isolation', () => {
-    it('user A sees only company A refunds', async () => {
-      const { data, error } = await clientA.from('payment_refund').select('company_id, reason')
-      expect(error).toBeNull()
-      expect(data?.length).toBeGreaterThan(0)
-      data!.forEach((row) => expect(row.company_id).toBe(companyAId))
-    })
-
-    it('user B cannot see company A refunds', async () => {
-      const { data } = await clientB.from('payment_refund').select('company_id').eq('company_id', companyAId)
-      expect(data).toHaveLength(0)
-    })
-
-    it('an authenticated user cannot insert a payment, even for their own company', async () => {
-      const { error } = await clientA.from('payment').insert({
-        company_id: companyAId,
-        invoice_id: invoiceAId,
-        method: 'cash',
-        status: 'succeeded',
-        source: 'offline',
-        amount_cents: 1,
-      })
-      expect(error).not.toBeNull()
-    })
-
-    it('an owner cannot rewrite their Stripe account id from the browser', async () => {
-      await clientA.from('company_payment_account').update({ stripe_account_id: 'acct_HIJACK' }).eq('company_id', companyAId)
-      const { data } = await clientA.from('company_payment_account').select('stripe_account_id').eq('company_id', companyAId).single()
-      expect(data!.stripe_account_id).not.toBe('acct_HIJACK')
-    })
-
-    it('processed Stripe events are not readable by any tenant', async () => {
-      const { data } = await clientA.from('processed_stripe_event').select('*').limit(1)
-      expect(data ?? []).toHaveLength(0)
-    })
-  })
-
-  // ─── C15: phase_template, phase_template_item, phase, phase_estimate_line, time_entry
-  for (const [table, column, ids] of [
-    ['phase_template', 'id', () => [templateAId, templateBId]],
-    ['phase_template_item', 'template_id', () => [templateAId, templateBId]],
-    ['phase', 'id', () => [phaseAId, phaseBId]],
-    ['phase_estimate_line', 'phase_id', () => [phaseAId, phaseBId]],
-    ['time_entry', 'phase_id', () => [phaseAId, phaseBId]],
-    // C16
-    ['photo_session', 'id', () => [photoSessionAId, photoSessionBId]],
-    ['photo', 'session_id', () => [photoSessionAId, photoSessionBId]],
-    ['photo_checklist_item', 'phase_name', () => ['Isolation A phase', 'Isolation B phase']],
-    ['photo_set', 'id', () => [photoSetAId, photoSetBId]],
-    ['photo_set_item', 'photo_set_id', () => [photoSetAId, photoSetBId]],
   ] as const) {
     describe(`${table} table — cross-tenant isolation`, () => {
       it(`user A can read company A ${table} rows`, async () => {
@@ -1100,6 +1079,129 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
       })
     })
   }
+
+  describe('payment_refund and payment writes — cross-tenant isolation', () => {
+    it('user A sees only company A refunds', async () => {
+      const { data, error } = await clientA.from('payment_refund').select('company_id, reason')
+      expect(error).toBeNull()
+      expect(data?.length).toBeGreaterThan(0)
+      data!.forEach((row) => expect(row.company_id).toBe(companyAId))
+    })
+
+    it('user B cannot see company A refunds', async () => {
+      const { data } = await clientB
+        .from('payment_refund')
+        .select('company_id')
+        .eq('company_id', companyAId)
+      expect(data).toHaveLength(0)
+    })
+
+    it('an authenticated user cannot insert a payment, even for their own company', async () => {
+      const { error } = await clientA.from('payment').insert({
+        company_id: companyAId,
+        invoice_id: invoiceAId,
+        method: 'cash',
+        status: 'succeeded',
+        source: 'offline',
+        amount_cents: 1,
+      })
+      expect(error).not.toBeNull()
+    })
+
+    it('an owner cannot rewrite their Stripe account id from the browser', async () => {
+      await clientA
+        .from('company_payment_account')
+        .update({ stripe_account_id: 'acct_HIJACK' })
+        .eq('company_id', companyAId)
+      const { data } = await clientA
+        .from('company_payment_account')
+        .select('stripe_account_id')
+        .eq('company_id', companyAId)
+        .single()
+      expect(data!.stripe_account_id).not.toBe('acct_HIJACK')
+    })
+
+    it('processed Stripe events are not readable by any tenant', async () => {
+      const { data } = await clientA.from('processed_stripe_event').select('*').limit(1)
+      expect(data ?? []).toHaveLength(0)
+    })
+  })
+
+  // ─── C15: phase_template, phase_template_item, phase, phase_estimate_line, time_entry
+  for (const [table, column, ids] of [
+    ['phase_template', 'id', () => [templateAId, templateBId]],
+    ['phase_template_item', 'template_id', () => [templateAId, templateBId]],
+    ['phase', 'id', () => [phaseAId, phaseBId]],
+    ['phase_estimate_line', 'phase_id', () => [phaseAId, phaseBId]],
+    ['time_entry', 'phase_id', () => [phaseAId, phaseBId]],
+    // C16
+    ['photo_session', 'id', () => [photoSessionAId, photoSessionBId]],
+    ['photo', 'session_id', () => [photoSessionAId, photoSessionBId]],
+    ['photo_checklist_item', 'phase_name', () => ['Isolation A phase', 'Isolation B phase']],
+    ['photo_set', 'id', () => [photoSetAId, photoSetBId]],
+    ['photo_set_item', 'photo_set_id', () => [photoSetAId, photoSetBId]],
+    // C17
+    ['sync_receipt', 'entity_id', () => [phaseAId, phaseBId]],
+  ] as const) {
+    describe(`${table} table — cross-tenant isolation`, () => {
+      it(`user A can read company A ${table} rows`, async () => {
+        const { data, error } = await clientA
+          .from(table)
+          .select('company_id')
+          .filter(column, 'eq', ids()[0])
+        expect(error).toBeNull()
+        expect(data?.length).toBeGreaterThan(0)
+        data!.forEach((row) => expect(row.company_id).toBe(companyAId))
+      })
+
+      it(`user A cannot read company B ${table} rows`, async () => {
+        const { data, error } = await clientA
+          .from(table)
+          .select('company_id')
+          .filter(column, 'eq', ids()[1])
+        expect(error).toBeNull()
+        expect(data).toHaveLength(0)
+      })
+
+      it(`user B cannot read company A ${table} rows`, async () => {
+        const { data, error } = await clientB
+          .from(table)
+          .select('company_id')
+          .filter(column, 'eq', ids()[0])
+        expect(error).toBeNull()
+        expect(data).toHaveLength(0)
+      })
+    })
+  }
+
+  describe('sync receipts — server only', () => {
+    it('an authenticated user cannot write a receipt, even for their own company', async () => {
+      const { error } = await clientA.from('sync_receipt').insert({
+        company_id: companyAId,
+        client_id: randomUUID(),
+        kind: 'phase.status',
+        entity_id: phaseAId,
+        outcome: 'applied',
+        detail: {},
+      })
+      expect(error).not.toBeNull()
+    })
+
+    it('the service role cannot rewrite or delete a receipt outside the purge path', async () => {
+      const up = await admin
+        .from('sync_receipt')
+        .update({ outcome: 'superseded' })
+        .eq('entity_id', phaseAId)
+        .select('client_id')
+      expect(up.error).not.toBeNull()
+      const del = await admin
+        .from('sync_receipt')
+        .delete()
+        .eq('entity_id', phaseAId)
+        .select('client_id')
+      expect(del.error).not.toBeNull()
+    })
+  })
 
   describe('phase and time writes — server only', () => {
     it('an authenticated user cannot log time directly, even for their own company', async () => {
@@ -1145,7 +1247,10 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
     })
 
     it("user B cannot add company A's photos to a set or recaption them", async () => {
-      await clientB.from('photo').update({ caption: 'hacked by B' }).eq('session_id', photoSessionAId)
+      await clientB
+        .from('photo')
+        .update({ caption: 'hacked by B' })
+        .eq('session_id', photoSessionAId)
       const { data } = await admin
         .from('photo')
         .select('caption')
