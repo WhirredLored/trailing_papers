@@ -3121,3 +3121,80 @@ html {
   padding: 0;
   min-width: 0;
 }
+
+/* ─── App navigation ─────────────────────────────────────────────────────── */
+
+.appnav-top {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0.25rem 0.5rem;
+  padding-top: calc(0.25rem + env(safe-area-inset-top));
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+}
+.appnav-back {
+  min-width: 5.5rem;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  background: none;
+  border: 0;
+  text-align: left;
+  color: #4f46e5;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.appnav-back--placeholder {
+  display: inline-block;
+}
+.appnav-brand {
+  font-weight: 700;
+  color: #0f172a;
+  text-decoration: none;
+}
+.appnav-tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: #ffffff;
+  border-top: 1px solid #e2e8f0;
+}
+.appnav-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  min-height: 3.5rem;
+  color: #64748b;
+  text-decoration: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.appnav-tab--active {
+  color: #4f46e5;
+}
+.appnav-icon {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+body.has-appnav {
+  padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+}
+body.has-appnav .sync-pill {
+  bottom: calc(4.5rem + env(safe-area-inset-bottom));
+}
+body.has-appnav .sync-panel {
+  bottom: calc(8rem + env(safe-area-inset-bottom));
+}
