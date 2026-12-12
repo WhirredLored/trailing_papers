@@ -12,6 +12,8 @@ import { loadSigningState, type SigningAvailability } from '@/lib/signature-serv
 import { payOptionsForDocument } from '@/lib/payment-server'
 import { STANDARD_FEES, estimatedAchFeeCents, estimatedCardFeeCents, surchargeCents } from '@/lib/stripe'
 import { formatCents } from '@/lib/money'
+import { openPublicPhotoSet, type PublicPhotoSet } from '@/lib/photo-server'
+import { kindLabel } from '@/lib/photo'
 
 /**
  * Public client-facing document viewer (C10).
@@ -68,7 +70,14 @@ interface ActiveProps {
   pay: PaySummary | null
 }
 
-type PageProps = InactiveProps | ActiveProps
+/** C16: a shared photo set behind the same kind of token. */
+interface PhotoSetProps {
+  active: true
+  photoSet: PublicPhotoSet
+  token: string
+}
+
+type PageProps = InactiveProps | ActiveProps | PhotoSetProps
 
 export const getServerSideProps: GetServerSideProps<PageProps> = async (
   context: GetServerSidePropsContext,
@@ -89,6 +98,17 @@ export const getServerSideProps: GetServerSideProps<PageProps> = async (
   const ip = forwardedIp || context.req.socket?.remoteAddress || null
   const userAgent = context.req.headers['user-agent'] ?? null
   const referer = context.req.headers['referer'] ?? null
+
+  // A photo-set link renders the set; anything else (including an inactive
+  // photo-set link, whose polite contact page is the same) falls through.
+  const photos = await openPublicPhotoSet(getServiceRoleClient(), token, {
+    ip,
+    userAgent,
+    referer,
+  })
+  if (photos.kind === 'active') {
+    return { props: { active: true, photoSet: photos.set, token } }
+  }
 
   const result = await resolveShareLink(getServiceRoleClient(), token, {
     ip,
@@ -144,7 +164,73 @@ export const getServerSideProps: GetServerSideProps<PageProps> = async (
   }
 }
 
+function PhotoSetView({ photoSet, token }: { photoSet: PublicPhotoSet; token: string }) {
+  const src = (id: string, size: 'thumb' | 'full') =>
+    `/api/v/${encodeURIComponent(token)}/photo/${id}?size=${size}`
+  return (
+    <div className="share-view-wrapper">
+      <Head>
+        <title>{`${photoSet.title} — ${photoSet.companyName}`}</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="robots" content="noindex, nofollow" />
+        <meta name="referrer" content="no-referrer" />
+      </Head>
+      <header className="share-top-bar">
+        <div className="share-top-bar-inner">
+          <span className="share-top-contractor">{photoSet.companyName}</span>
+        </div>
+      </header>
+      <main className="pset">
+        <h1 className="pset-title">{photoSet.title}</h1>
+        <p className="pset-sub">
+          {photoSet.projectTitle} · {photoSet.photos.length} photo
+          {photoSet.photos.length === 1 ? '' : 's'}
+        </p>
+        {photoSet.photos.length === 0 && <p className="pset-sub">No photos to show.</p>}
+        <ul className="pset-grid">
+          {photoSet.photos.map((p) => (
+            <li key={p.id} className="pset-item">
+              <a href={src(p.id, 'full')} target="_blank" rel="noreferrer">
+                {/* eslint-disable-next-line @next/next/no-img-element -- token-gated bytes, no optimizer */}
+                <img
+                  src={src(p.id, 'thumb')}
+                  alt={p.caption ?? `${p.phaseName} photo`}
+                  loading="lazy"
+                  width={p.width && p.height ? 320 : undefined}
+                  height={p.width && p.height ? Math.round((320 * p.height) / p.width) : undefined}
+                />
+              </a>
+              <div className="pset-meta">
+                <span className="pset-tag">
+                  {p.phaseName} · {kindLabel(p.kind)}
+                </span>
+                <span>{formatDateStable(p.capturedAt)}</span>
+              </div>
+              {p.caption && <p className="pset-caption">{p.caption}</p>}
+              {p.location && (
+                <p className="pset-loc">
+                  Location {p.location.lat.toFixed(5)}, {p.location.lon.toFixed(5)}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+        {(photoSet.companyPhone || photoSet.companyEmail) && (
+          <p className="pset-sub">
+            Questions? {photoSet.companyName}
+            {photoSet.companyPhone ? ` · ${photoSet.companyPhone}` : ''}
+            {photoSet.companyEmail ? ` · ${photoSet.companyEmail}` : ''}
+          </p>
+        )}
+      </main>
+    </div>
+  )
+}
+
 export default function ClientDocumentView(props: PageProps) {
+  if (props.active && 'photoSet' in props) {
+    return <PhotoSetView photoSet={props.photoSet} token={props.token} />
+  }
   if (!props.active) {
     const { status, contractor } = props
     const heading =

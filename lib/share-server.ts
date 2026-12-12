@@ -38,8 +38,11 @@ export interface CreateShareLinkParams {
   expiresInDays?: number | null
 }
 
+/** A share link that points at a document (C16 links may point at a photo set instead). */
+export type DocumentShareLink = Tables<'share_link'> & { document_id: string }
+
 export interface CreateShareLinkResult {
-  link: Tables<'share_link'>
+  link: DocumentShareLink
   rawToken: string
 }
 
@@ -74,7 +77,7 @@ export async function createShareLink(
     throw new Error(`Failed to create share link: ${error?.message ?? 'unknown error'}`)
   }
 
-  return { link, rawToken }
+  return { link: { ...link, document_id: documentId }, rawToken }
 }
 
 export interface RevokeShareLinkParams {

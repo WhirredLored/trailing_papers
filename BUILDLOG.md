@@ -1545,3 +1545,107 @@ OPERATIONAL NOTES:
 
 STILL NEEDS A HUMAN: real Stripe refunds (`charge.refunded`) have only run as Stripe-shaped events,
 not from the dashboard; receipt and reminder emails are not delivered (no Resend key).
+
+## C15 — feat(field): project phases with templates, timers, and estimate-vs-actual hours
+
+BUILT
+- Migrations `20261208000000_phases.sql` (phase_template, phase_template_item, phase,
+  phase_estimate_line, time_entry; select-only RLS on all five; start/stop timer, apply template,
+  assign estimate lines, recompute hours, purge functions, all service-role only) and
+  `20261208000001_phase_hours_hour_unit_only.sql` (day-rate labor carries no hours, matching C08).
+  Both applied to the live project with the Supabase MCP server and their history rows recorded
+  under the repo versions. The default "Exterior siding" template was seeded for both existing
+  companies (demo → water barrier → backerboard → J-channel → siding → trim/soffit/fascia → cleanup).
+- `lib/phase.ts` (pure: hours, line→phase suggestion, variance, formatting, manual-time validation),
+  `lib/phase-server.ts`, routes under `/api/phase-template`, `/api/phase/[id]`,
+  `/api/project/[id]/phases`, `/api/project/[id]/phase-lines`, `/api/time-entry` (+ `/timer`, `/[id]`).
+- UI: "Phases & hours" tab (now the project default) with roll-up, sticky running clock, one big
+  Start/Stop/Switch per phase, manual entry, time log; `/projects/[id]/phase-hours` to assign estimate
+  lines; `/settings/phases` template editor (linked from company settings).
+- Work gate wired into timer starts, manual time and phase status changes.
+
+VERIFIED (observed)
+- `build` 0, `lint` 0, `typecheck` 0, `test` **25 files / 536 passed** (was 23 / 466): +27 unit
+  (`lib/phase.test.ts`, variance math incl. rounding and ±5% boundaries), +25 live
+  (`test:phases`), +18 isolation (`test:isolation` 70 → 88: all five new tables, both tenants seeded,
+  browser writes refused). Service-role key 0 times in `.next/static`.
+- Live suite covers: template seeds once and applies by copy (later template edit leaves the
+  project unchanged); suggestions only where unambiguous; assigned hours recomputed server-side
+  (Siding 20 h + 3 h = 23 h; day-rate and unselected optional lines 0 h); timers idempotent, switch
+  stops at the instant the next starts, the DB refuses a second running timer (23P01), a fresh
+  client reads the running timer back; overlap refused for the same person, allowed for another,
+  refused over a running timer; soft delete attributed and not repeatable; board variance equals
+  the arithmetic; unsigned change order → 409 → acknowledgement recorded with IP; company B
+  refused on every server path; a time entry cannot point at another project's phase (23503).
+- Driven in headless Chromium at Pixel 7 size against a throwaway tenant: template applied, clock
+  ticks, survives reload AND a brand-new browser context, "Switch to Demo / stops Siding", manual
+  entry listed, overlapping entry refused with the plain message, 2 h estimate vs 2 h 30 m shows
+  "+25% · over" on card and roll-up, stop clears the banner. Only console error: the deliberate 409.
+- Every fixture torn down; the project holds 0 phases / 0 time entries / 2 templates (the real
+  companies') afterwards.
+
+INCIDENT: the first `test:phases` run was interrupted mid-teardown, stranding two `c15-…`
+companies and three auth users. Inventoried (no domain rows left, nothing else referencing them)
+and deleted by id; then re-ran the suite from clean.
+
+STILL NEEDS A HUMAN
+- Real phone, real gloves, real jobsite: start/stop/switch reach and readability in sunlight.
+- The estimate-line assignment screen has only been exercised through the API/test, not clicked
+  with a real approved estimate (the demo tenant's estimates were deliberately not touched).
+- Offline timers are C17's job: today starting a timer needs signal.
+
+## C16 — phase-tagged photo sessions, guided capture, shareable sets (2026-12-12)
+
+BUILT
+- Migration `20261211000000_photo_sessions.sql`: `photo_session`, `photo`, `photo_checklist_item`,
+  `photo_set`, `photo_set_item` (select-only RLS on all five), evidence-freezing triggers,
+  `share_link.photo_set_id` (document_id now nullable, exactly one target), private bucket
+  `project-photos` (5 MB, JPEG/WebP) with a company-folder read policy, and service-role functions
+  `ensure_default_photo_checklists`, `create_photo_set`, `purge_project_photos`. Applied with the
+  Supabase MCP server; history row recorded under the repo version.
+- `lib/photo.ts` (pure: kinds, JPEG metadata strip, dimensions, checklist progress, timeline
+  grouping, retry schedule), `lib/photo-server.ts`, routes `/api/project/[id]/photos`,
+  `/api/project/[id]/photo-sets`, `/api/photo-session/[id]` (+ `/photos` upload), `/api/photo/[id]`,
+  `/api/photo-checklist`, `/api/v/[token]/photo/[photoId]`.
+- UI: Photos tab (`components/PhotoBoard.tsx`, replacing the stub) — start a session by phase and
+  kind, timeline phase → session, filters, viewer with caption/internal toggle, before/after
+  side-by-side, select → share with client, shared sets with views and revoke.
+  Capture screen `/projects/[id]/photos/[sessionId]` — one big shutter, gallery pick, shot list
+  with progress, per-photo upload queue with retries, weather and notes.
+  Public `/v/[token]` renders a photo set (still zero client JS).
+
+VERIFIED (observed)
+- `build` 0, `lint` 0, `typecheck` 0, `test` **27 files / 582 passed** (was 25 / 536): +11 unit
+  (`lib/photo.test.ts`), +18 live (`test:photos`), +17 isolation (`test:isolation` 88 → 105: all
+  five new tables, both tenants seeded, browser writes refused). Service-role key 0 times in
+  `.next/static`.
+- Live suite covers: checklists seed once and are replaced by soft delete; a session cannot name
+  another company's phase (server 404, database 23503); stored bytes carry no EXIF/GPS and the row
+  hash matches them; location kept in columns; retried upload returns the same photo; 30 photos
+  two at a time plus retries → 30 rows; damaged/future/non-JPEG uploads refused; evidence columns
+  refuse change (42501); crew cannot change sharing; issue photos internal-only and refused in a set
+  unless chosen; another company's photo refused in a set; public view counts one visit and one
+  access row, hides coordinates, serves only photos in the set; opt-in shows location; photo-set
+  token is not_found for signing and the document view; sets frozen; revoke stops page and bytes;
+  work gate on session start records `field_capture`; company B refused on every server path;
+  Storage RLS lets a signed-in member read their own company's object and not the other's, and
+  refuses browser writes.
+- Driven in headless Chromium at Pixel 7 size against a throwaway tenant, with 30 generated camera
+  JPEGs (4000×3000, EXIF Orientation 6, GPS tags): one via a shot-list chip, five via the camera
+  input, 24 as a gallery pick; ~1/3 of upload attempts aborted, 503'd, or saved-then-response-lost.
+  All 30 saved in ~18 s (56 attempts, 26 injected failures), 30 rows / 30 distinct hashes, stored
+  1536×2048 (portrait kept), no `Exif` or `GPS` in stored bytes, shot list 1/4. Timeline, before/after
+  and share flow worked; the logged-out client page showed 2 photos, no scripts, no coordinates;
+  after revoke the page showed the revoked notice and the image returned 404. No console errors
+  beyond the injected failures. Screenshots reviewed; thumbnails raised from 360 to 640 px after
+  they looked soft on the client page.
+- Every fixture torn down; the project holds 0 photos / sessions / sets / photo links / checklist
+  items / objects in `project-photos` afterwards.
+
+STILL NEEDS A HUMAN
+- A real phone on a real jobsite with weak signal: the native camera round-trip per shot, glove
+  reach, and how a 30-photo session feels. Automation set files on the inputs; it did not press a
+  shutter. Time a session by hand as C12/C15 ask.
+- Real-device EXIF orientation: verified with generated Orientation-6 files in Chromium, not with
+  an iPhone or Android camera's own files.
+- The queue is in memory: closing the tab with uploads pending loses them (the page warns). C17.

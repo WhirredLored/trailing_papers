@@ -22,7 +22,7 @@
  *   4. Assert A's client sees only A's rows; B's client sees nothing of A's (and vice versa).
  */
 
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/supabase'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -65,6 +65,14 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
   let changeOrderBId: string
   let invoiceAId: string
   let invoiceBId: string
+  let phaseAId: string
+  let phaseBId: string
+  let templateAId: string
+  let templateBId: string
+  let photoSessionAId: string
+  let photoSessionBId: string
+  let photoSetAId: string
+  let photoSetBId: string
   const EMAIL_A = `test-isolation-a-${Date.now()}@papertrail.test`
   const EMAIL_B = `test-isolation-b-${Date.now()}@papertrail.test`
   const PASSWORD = 'Test1234!'
@@ -182,16 +190,20 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
         .single()
       expect(estErr, `${label} estimate insert: ${estErr?.message}`).toBeNull()
 
-      const { error: elErr } = await admin.from('estimate_line').insert({
-        estimate_id: est!.id,
-        company_id: companyId,
-        sort_order: 0,
-        description: `Isolation ${label} Line`,
-        quantity: 1,
-        unit_price_cents: 12345,
-        unit_cost_cents: 10000,
-        created_by: userId,
-      })
+      const { data: estLine, error: elErr } = await admin
+        .from('estimate_line')
+        .insert({
+          estimate_id: est!.id,
+          company_id: companyId,
+          sort_order: 0,
+          description: `Isolation ${label} Line`,
+          quantity: 1,
+          unit_price_cents: 12345,
+          unit_cost_cents: 10000,
+          created_by: userId,
+        })
+        .select('id')
+        .single()
       expect(elErr, `${label} estimate_line insert: ${elErr?.message}`).toBeNull()
 
       // C09/C10. related_id carries no FK (see the migration's own comment), so a
@@ -358,7 +370,90 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
       })
       expect(refundErr, `${label} payment_refund insert: ${refundErr?.message}`).toBeNull()
 
+      // C15. A template with one item, a phase, an estimate-line assignment and a
+      // finished time entry — all inserted directly: RLS is under test here, the
+      // server paths are covered by lib/phase-db.test.ts.
+      const { data: tpl, error: tplErr } = await admin
+        .from('phase_template')
+        .insert({ company_id: companyId, name: `Isolation ${label} template`, created_by: userId })
+        .select('id')
+        .single()
+      expect(tplErr, `${label} phase_template insert: ${tplErr?.message}`).toBeNull()
+      const { error: tiErr } = await admin.from('phase_template_item').insert({
+        template_id: tpl!.id,
+        company_id: companyId,
+        name: `Isolation ${label} step`,
+      })
+      expect(tiErr, `${label} phase_template_item insert: ${tiErr?.message}`).toBeNull()
+      const { data: phase, error: phErr } = await admin
+        .from('phase')
+        .insert({ company_id: companyId, project_id: pj!.id, name: `Isolation ${label} phase` })
+        .select('id')
+        .single()
+      expect(phErr, `${label} phase insert: ${phErr?.message}`).toBeNull()
+      const { error: pelErr } = await admin.from('phase_estimate_line').insert({
+        estimate_line_id: estLine!.id,
+        phase_id: phase!.id,
+        company_id: companyId,
+      })
+      expect(pelErr, `${label} phase_estimate_line insert: ${pelErr?.message}`).toBeNull()
+      const { error: teErr } = await admin.from('time_entry').insert({
+        company_id: companyId,
+        project_id: pj!.id,
+        phase_id: phase!.id,
+        user_id: userId,
+        started_at: new Date(Date.now() - 7_200_000).toISOString(),
+        ended_at: new Date(Date.now() - 3_600_000).toISOString(),
+        source: 'manual',
+      })
+      expect(teErr, `${label} time_entry insert: ${teErr?.message}`).toBeNull()
+
+      // C16. A photo session on that phase, one photo, a checklist item and a
+      // shared set holding the photo. No storage object: RLS on rows is what
+      // this suite proves; Storage RLS is covered by lib/photo-db.test.ts.
+      const { data: psess, error: psErr } = await admin
+        .from('photo_session')
+        .insert({ company_id: companyId, project_id: pj!.id, phase_id: phase!.id, kind: 'progress' })
+        .select('id')
+        .single()
+      expect(psErr, `${label} photo_session insert: ${psErr?.message}`).toBeNull()
+      const { data: pho, error: phoErr } = await admin
+        .from('photo')
+        .insert({
+          company_id: companyId,
+          session_id: psess!.id,
+          storage_path: `${companyId}/isolation-${label}-${Date.now()}.jpg`,
+          thumbnail_path: `${companyId}/isolation-${label}-${Date.now()}.thumb.jpg`,
+          captured_at: new Date().toISOString(),
+          sha256: 'a'.repeat(64),
+          byte_size: 1000,
+          client_upload_id: randomUUID(),
+        })
+        .select('id')
+        .single()
+      expect(phoErr, `${label} photo insert: ${phoErr?.message}`).toBeNull()
+      const { error: pciErr } = await admin.from('photo_checklist_item').insert({
+        company_id: companyId,
+        phase_name: `Isolation ${label} phase`,
+        label: 'Overlap at seams',
+      })
+      expect(pciErr, `${label} photo_checklist_item insert: ${pciErr?.message}`).toBeNull()
+      const { data: pset, error: pSetErr } = await admin
+        .from('photo_set')
+        .insert({ company_id: companyId, project_id: pj!.id, title: `Isolation ${label} set` })
+        .select('id')
+        .single()
+      expect(pSetErr, `${label} photo_set insert: ${pSetErr?.message}`).toBeNull()
+      const { error: psiErr } = await admin
+        .from('photo_set_item')
+        .insert({ photo_set_id: pset!.id, photo_id: pho!.id, company_id: companyId })
+      expect(psiErr, `${label} photo_set_item insert: ${psiErr?.message}`).toBeNull()
+
       if (label === 'A') {
+        phaseAId = phase!.id
+        templateAId = tpl!.id
+        photoSessionAId = psess!.id
+        photoSetAId = pset!.id
         documentAId = doc!.id
         shareLinkAId = link!.id
         signatureAId = sig!.id
@@ -366,6 +461,10 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
         changeOrderAId = co!.id
         invoiceAId = inv!.id
       } else {
+        phaseBId = phase!.id
+        templateBId = tpl!.id
+        photoSessionBId = psess!.id
+        photoSetBId = pset!.id
         documentBId = doc!.id
         shareLinkBId = link!.id
         signatureBId = sig!.id
@@ -428,6 +527,18 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
     for (const companyId of [companyAId, companyBId]) {
       if (!companyId) continue
       await admin.from('company_payment_account').delete().eq('company_id', companyId)
+      // C15: time entries reference the user and the project, phases the project.
+      const { data: projects } = await admin
+        .from('project')
+        .select('id')
+        .eq('company_id', companyId)
+      // C16: photos, sessions and sets pin the phase, so they go first.
+      for (const p of projects ?? [])
+        await admin.rpc('purge_project_photos', { p_project_id: p.id })
+      await admin.from('photo_checklist_item').delete().eq('company_id', companyId)
+      for (const p of projects ?? [])
+        await admin.rpc('purge_project_phases', { p_project_id: p.id })
+      await admin.from('phase_template').delete().eq('company_id', companyId)
       await admin.from('estimate_line').delete().eq('company_id', companyId)
       await admin.from('estimate').delete().eq('company_id', companyId)
       await admin.from('catalog_item').delete().eq('company_id', companyId)
@@ -942,6 +1053,109 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
     it('processed Stripe events are not readable by any tenant', async () => {
       const { data } = await clientA.from('processed_stripe_event').select('*').limit(1)
       expect(data ?? []).toHaveLength(0)
+    })
+  })
+
+  // ─── C15: phase_template, phase_template_item, phase, phase_estimate_line, time_entry
+  for (const [table, column, ids] of [
+    ['phase_template', 'id', () => [templateAId, templateBId]],
+    ['phase_template_item', 'template_id', () => [templateAId, templateBId]],
+    ['phase', 'id', () => [phaseAId, phaseBId]],
+    ['phase_estimate_line', 'phase_id', () => [phaseAId, phaseBId]],
+    ['time_entry', 'phase_id', () => [phaseAId, phaseBId]],
+    // C16
+    ['photo_session', 'id', () => [photoSessionAId, photoSessionBId]],
+    ['photo', 'session_id', () => [photoSessionAId, photoSessionBId]],
+    ['photo_checklist_item', 'phase_name', () => ['Isolation A phase', 'Isolation B phase']],
+    ['photo_set', 'id', () => [photoSetAId, photoSetBId]],
+    ['photo_set_item', 'photo_set_id', () => [photoSetAId, photoSetBId]],
+  ] as const) {
+    describe(`${table} table — cross-tenant isolation`, () => {
+      it(`user A can read company A ${table} rows`, async () => {
+        const { data, error } = await clientA
+          .from(table)
+          .select('company_id')
+          .filter(column, 'eq', ids()[0])
+        expect(error).toBeNull()
+        expect(data?.length).toBeGreaterThan(0)
+        data!.forEach((row) => expect(row.company_id).toBe(companyAId))
+      })
+
+      it(`user A cannot read company B ${table} rows`, async () => {
+        const { data, error } = await clientA
+          .from(table)
+          .select('company_id')
+          .filter(column, 'eq', ids()[1])
+        expect(error).toBeNull()
+        expect(data).toHaveLength(0)
+      })
+
+      it(`user B cannot read company A ${table} rows`, async () => {
+        const { data, error } = await clientB
+          .from(table)
+          .select('company_id')
+          .filter(column, 'eq', ids()[0])
+        expect(error).toBeNull()
+        expect(data).toHaveLength(0)
+      })
+    })
+  }
+
+  describe('phase and time writes — server only', () => {
+    it('an authenticated user cannot log time directly, even for their own company', async () => {
+      const { error } = await clientA.from('time_entry').insert({
+        company_id: companyAId,
+        project_id: (await clientA.from('phase').select('project_id').eq('id', phaseAId).single())
+          .data!.project_id,
+        phase_id: phaseAId,
+        user_id: userAId,
+        started_at: new Date(Date.now() - 600_000).toISOString(),
+        ended_at: new Date().toISOString(),
+        source: 'manual',
+      })
+      expect(error).not.toBeNull()
+    })
+
+    it("user B cannot rename company A's phase", async () => {
+      await clientB.from('phase').update({ name: 'hacked by B' }).eq('id', phaseAId)
+      const { data } = await admin.from('phase').select('name').eq('id', phaseAId).single()
+      expect(data!.name).toBe('Isolation A phase')
+    })
+
+    it('an owner cannot rewrite their own phase from the browser either', async () => {
+      await clientA.from('phase').update({ name: 'browser write' }).eq('id', phaseAId)
+      const { data } = await admin.from('phase').select('name').eq('id', phaseAId).single()
+      expect(data!.name).toBe('Isolation A phase')
+    })
+  })
+
+  describe('photo writes — server only', () => {
+    it('an authenticated user cannot insert a photo row directly', async () => {
+      const { error } = await clientA.from('photo').insert({
+        company_id: companyAId,
+        session_id: photoSessionAId,
+        storage_path: `${companyAId}/browser.jpg`,
+        thumbnail_path: `${companyAId}/browser.thumb.jpg`,
+        captured_at: new Date().toISOString(),
+        sha256: 'b'.repeat(64),
+        byte_size: 1,
+        client_upload_id: randomUUID(),
+      })
+      expect(error).not.toBeNull()
+    })
+
+    it("user B cannot add company A's photos to a set or recaption them", async () => {
+      await clientB.from('photo').update({ caption: 'hacked by B' }).eq('session_id', photoSessionAId)
+      const { data } = await admin
+        .from('photo')
+        .select('caption')
+        .eq('session_id', photoSessionAId)
+        .single()
+      expect(data!.caption).toBeNull()
+      const { error } = await clientB
+        .from('photo_set')
+        .insert({ company_id: companyAId, project_id: randomUUID(), title: 'x' })
+      expect(error).not.toBeNull()
     })
   })
 }
