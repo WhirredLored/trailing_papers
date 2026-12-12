@@ -1724,3 +1724,20 @@ STILL NEEDS A HUMAN
 - The storage-pressure warning and the eviction banner have unit-tested logic but were not
   triggered in a browser; real eviction cannot be produced on demand.
 - Two tabs syncing at once (the Web Lock path) was not exercised.
+
+## Deploy — production on Vercel, signed-in home menu (2026-12-12)
+
+**Built:** Vercel project `papertrail` linked to the repo (main deploys production), served at
+`app.huestonehomes.com` (Cloudflare CNAME, DNS only) and `papertrail-lemon.vercel.app`. Supabase
+env vars and `NEXT_PUBLIC_APP_URL` set on the project. `/` now shows a menu of every section and a
+sign-out button when signed in; signed out it still offers sign in / create account.
+
+**Verified:** first production build READY on Vercel; Vercel reports the domain correctly configured
+and its certificate challenge accepted. The owner signed in on a real Android phone and landed on the
+old placeholder — the reason for the menu. The menu was driven in a headless Pixel 7: signed-out
+links, demo sign-in landing on 6 tiles, a tile navigating to /clients, sign-out returning to login,
+no page errors. typecheck, lint, build and 18 unit files / 343 tests pass; the live suites were not
+re-run (no server or schema change).
+
+**Needs a human:** install from Chrome on the phone and run the airplane-mode pass. Stripe keys are
+not set on Vercel, so card payments are off in production.
