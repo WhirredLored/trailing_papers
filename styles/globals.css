@@ -3360,3 +3360,20 @@ body.has-appnav .sync-panel {
 .home-new {
   margin-bottom: 1rem;
 }
+
+/* Home: setup prompt */
+.home-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 1rem;
+  padding: 1rem 1.1rem;
+  border: 2px solid #f59e0b;
+  border-radius: 14px;
+  background: #fffbeb;
+  color: #78350f;
+  text-decoration: none;
+}
+.home-setup strong {
+  font-size: 1.1rem;
+}

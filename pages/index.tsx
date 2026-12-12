@@ -3,11 +3,11 @@ import Head from 'next/head'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import Shell from '@/components/Shell'
-import { currentAuth, getBrowserClient } from '@/lib/supabase-browser'
+import { authHeaders, currentAuth, getBrowserClient } from '@/lib/supabase-browser'
 
 /**
- * Home. Signed out: the way in. Signed in: the menu — the app has no global
- * navigation yet, so this is where every section starts from.
+ * Home. Signed out: the way in. Signed in: the menu — a big New job button,
+ * every section, and a setup prompt until the company profile is filled in.
  */
 const SECTIONS: { href: string; label: string; hint: string }[] = [
   { href: '/clients', label: 'Clients & jobs', hint: 'Clients, properties, projects, estimates' },
@@ -16,16 +16,26 @@ const SECTIONS: { href: string; label: string; hint: string }[] = [
   { href: '/assemblies', label: 'Assemblies', hint: 'Reusable estimate building blocks' },
   { href: '/settings/phases', label: 'Phase templates', hint: 'Job sequences and shot lists' },
   { href: '/settings/company', label: 'Company settings', hint: 'Letterhead, logo, payments' },
+  { href: '/setup', label: 'Setup wizard', hint: 'Company basics and starter pricebook' },
 ]
 
 export default function Home() {
   const router = useRouter()
   const [state, setState] = useState<'loading' | 'in' | 'out'>('loading')
+  const [needsSetup, setNeedsSetup] = useState(false)
 
   useEffect(() => {
     let alive = true
-    void currentAuth().then((a) => {
-      if (alive) setState(a ? 'in' : 'out')
+    void currentAuth().then(async (a) => {
+      if (!alive) return
+      setState(a ? 'in' : 'out')
+      if (!a || a.role === 'crew') return
+      // A company with no address or phone has never been set up: offer the wizard.
+      const h = await authHeaders()
+      const r = h ? await fetch('/api/company/profile', { headers: h }).catch(() => null) : null
+      if (!r?.ok) return
+      const p: { address_line1: string | null; phone: string | null } = await r.json()
+      if (alive) setNeedsSetup(!p.address_line1 || !p.phone)
     })
     return () => {
       alive = false
@@ -51,6 +61,12 @@ export default function Home() {
       >
         {state === 'in' ? (
           <>
+            {needsSetup ? (
+              <Link href="/setup" className="home-setup">
+                <strong>Finish setting up</strong>
+                <span>Company details and a starter pricebook — about two minutes.</span>
+              </Link>
+            ) : null}
             <Link href="/jobs/new" className="wiz-btn wiz-btn--next wiz-link home-new">
               + New job
             </Link>
