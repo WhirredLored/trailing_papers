@@ -148,8 +148,11 @@ export default function AssembliesPage() {
         <div className="crm-header">
           <h1 className="crm-title">Assemblies</h1>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <button className="btn-primary" onClick={() => setShowCreate(!showCreate)}>
-              {showCreate ? 'Cancel' : 'New Assembly'}
+            <Link href="/pricebook/new?type=assembly" className="btn-primary">
+              + New assembly
+            </Link>
+            <button className="btn-secondary" onClick={() => setShowCreate(!showCreate)}>
+              {showCreate ? 'Cancel' : 'Quick add'}
             </button>
           </div>
         </div>
