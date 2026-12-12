@@ -1741,3 +1741,28 @@ re-run (no server or schema change).
 
 **Needs a human:** install from Chrome on the phone and run the airplane-mode pass. Stripe keys are
 not set on Vercel, so card payments are off in production.
+
+## UX — navigation, starter pricebook, creation wizards (2026-12-12)
+
+**Built:** a top bar (Back, PaperTrail → Home) and a five-tab bottom bar on every staff page. A
+starter pricebook for eastern Iowa (77 items, 42 assemblies, 6 phase lists with shot lists; labor
+$105/hr at 0 % markup) installable per trade, and installed into Huestone Holdings. Four wizards:
+New job (client → address → job → phases), New estimate (trades → assemblies → measurements →
+review), Setup (company → address → billing → trades, loads the pricebook) and Add to pricebook
+(single item or measured assembly with a sample takeoff). Home gets a New job button and a setup
+prompt. Fixed the settings page saving the tax rate 100× too small.
+
+**Verified:** each wizard driven end to end in a headless Pixel 7 against a local production build,
+on throwaway tenants torn down afterwards (teardown confirmed clean each time):
+- New job: client, property, project and 8 phases created exactly once.
+- New estimate: 14 lines saved; the total the wizard showed ($16,857.00) equals the saved lines.
+- Setup: profile saved with tax 700 bp, terms 15, deposit 30 %; 37 items / 17 assemblies / 3
+  templates loaded; settings then shows 7.00 and re-saving keeps 700 bp; the prompt disappears.
+- Pricebook: an item saved with the suggested code, cost and markup; an assembly saved with 2
+  components; its preview ($361.80 for 10 openings) matched the hand calculation.
+No page errors in any run. lint, typecheck, build pass; full suite 31 files / 673 tests, including
+the live isolation suite. The starter installer's live test (4) and price-range unit tests (47) pass.
+
+**Needs a human:** use the wizards on the real phone. The starter prices are researched estimates,
+not quotes — check the items you use most against your supplier before sending an estimate. The
+setup prompt will show on Huestone until its address and phone are filled in.
