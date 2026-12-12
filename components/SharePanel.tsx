@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Tables } from '@/types/db'
 import { authHeaders } from '@/lib/supabase-browser'
+import NeedsSignal from '@/components/NeedsSignal'
 
 /**
  * Share an issued document with the client (C10).
@@ -188,6 +189,7 @@ export default function SharePanel({
 
   return (
     <div className="share-panel">
+      <NeedsSignal>
       <div className="share-panel-header">
         <h3 className="share-panel-title">Client Share Links</h3>
         {totalViews > 0 && (
@@ -380,6 +382,7 @@ export default function SharePanel({
           </ul>
         </div>
       )}
+    </NeedsSignal>
     </div>
   )
 }

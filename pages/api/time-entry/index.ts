@@ -4,7 +4,10 @@ import { requireUser } from '@/lib/auth-server'
 import { createManualEntry, loadPhase, parseManualEntry, passWorkGate } from '@/lib/phase-server'
 
 /**
- * POST { phase_id, started_at, ended_at, note? } — "I forgot to start it."
+ * POST { phase_id, started_at, ended_at, note?, id?, created_offline?, source? }
+ * — "I forgot to start it", or (C17) an entry queued on the phone with no
+ * signal: `id` is the phone's idempotency key, so a replayed sync returns 200
+ * with the same entry instead of logging it twice.
  * Logged for the caller only. An overlap with the caller's other time (a
  * running timer included) is refused by the database.
  */
@@ -32,7 +35,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     startedAt: parsed.startedAt,
     endedAt: parsed.endedAt,
     note: parsed.note,
+    id: parsed.id,
+    source: parsed.source,
+    createdOffline: parsed.createdOffline,
   })
   if (!out.ok) return res.status(out.status).json({ error: out.error })
-  return res.status(201).json({ entry: out.entry })
+  return res.status(out.duplicate ? 200 : 201).json({ entry: out.entry })
 }

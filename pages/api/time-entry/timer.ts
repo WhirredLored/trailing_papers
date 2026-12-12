@@ -7,7 +7,10 @@ import {
   passWorkGate,
   startTimer,
   stopTimer,
+  stopTimerAt,
 } from '@/lib/phase-server'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * The caller's one timer. It lives in the database, not the page, so closing
@@ -16,7 +19,9 @@ import {
  * GET    — the running timer, or null.
  * POST   — { phase_id, note? } starts one; a timer already running elsewhere
  *          is stopped at the same instant (the switch). Passes the work gate.
- * DELETE — stops it. Idempotent.
+ * DELETE — stops it. Idempotent. With { entry_id, ended_at } (C17, a stop
+ *          tapped with no signal and synced later) it stops that entry at
+ *          that time, if it is still running; replays change nothing.
  */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const caller = await requireUser(req, res)
@@ -54,6 +59,21 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   if (req.method === 'DELETE') {
+    const body = (req.body ?? {}) as { entry_id?: unknown; ended_at?: unknown }
+    if (body.entry_id !== undefined) {
+      if (typeof body.entry_id !== 'string' || !UUID.test(body.entry_id))
+        return res.status(400).json({ error: 'Invalid entry id.' })
+      if (typeof body.ended_at !== 'string' || Number.isNaN(new Date(body.ended_at).getTime()))
+        return res.status(400).json({ error: 'Invalid stop time.' })
+      const at = await stopTimerAt(db, {
+        companyId: caller.companyId,
+        userId: caller.id,
+        entryId: body.entry_id.toLowerCase(),
+        endedAt: body.ended_at,
+      })
+      if (!at.ok) return res.status(at.status).json({ error: at.error })
+      return res.status(200).json({ stopped: at.stopped, already_stopped: at.alreadyStopped })
+    }
     const out = await stopTimer(db, { companyId: caller.companyId, userId: caller.id })
     if (!out.ok) return res.status(out.status).json({ error: out.error })
     return res.status(200).json({ stopped: out.stopped })

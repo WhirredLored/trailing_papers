@@ -24,7 +24,8 @@
     "test:invoices": "vitest run lib/invoice-db.test.ts",
     "test:payments": "vitest run lib/payment-db.test.ts",
     "test:phases": "vitest run lib/phase-db.test.ts",
-    "test:photos": "vitest run lib/photo-db.test.ts"
+    "test:photos": "vitest run lib/photo-db.test.ts",
+    "test:offline": "vitest run lib/offline-db.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.58.0",

@@ -17,6 +17,10 @@ import {
   type Variance,
 } from '@/lib/phase'
 import type { UnsignedChangeOrder } from '@/components/WorkGateBanner'
+import { enqueue } from '@/lib/offline/engine'
+import { useLanded, useOnline, useSyncQueue } from '@/lib/offline/hooks'
+import { pendingFieldValues } from '@/lib/offline/queue'
+import type { RunningTimer, TimeEntry } from '@/lib/phase'
 
 /**
  * Phases and hours on a project (C15) — built for a phone in a gloved hand.
@@ -27,6 +31,13 @@ import type { UnsignedChangeOrder } from '@/components/WorkGateBanner'
  *
  * The timer lives in the database. Closing the app, reloading or switching
  * phones never loses it; this component only ever reads it back.
+ *
+ * With no signal (C17) the same buttons still work. A timer started offline
+ * runs on the phone (localStorage) and is queued as a finished entry when it
+ * is stopped; a server timer stopped offline is queued as a stop at that
+ * moment; status and notes are queued as last-write-wins field changes; hand
+ * entries are queued with their own id. Everything waiting shows here until
+ * it lands, and the board reloads as each one does.
  */
 
 interface Props {
@@ -49,7 +60,48 @@ async function call(path: string, init: { method: string; body?: unknown }) {
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
   })
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>
-  return { ok: res.ok, status: res.status, body }
+  // The service worker marks an answer it served from the phone's copy.
+  return {
+    ok: res.ok,
+    status: res.status,
+    body,
+    cached: res.headers.get('x-papertrail-offline') === '1',
+  }
+}
+
+/** fetch() rejects only when no answer came back at all — no signal. */
+function isNoSignal(err: unknown): boolean {
+  return err instanceof TypeError
+}
+
+/** A timer started with no signal: it lives on the phone until it is stopped. */
+interface LocalTimer {
+  entryId: string
+  phaseId: string
+  phaseName: string
+  projectId: string
+  startedAt: string
+}
+
+const timerKey = (userId: string) => `pt-offline-timer:${userId}`
+
+function readLocalTimer(userId: string): LocalTimer | null {
+  try {
+    const raw = localStorage.getItem(timerKey(userId))
+    return raw ? (JSON.parse(raw) as LocalTimer) : null
+  } catch {
+    return null
+  }
+}
+
+function writeLocalTimer(userId: string, t: LocalTimer | null) {
+  try {
+    if (t) localStorage.setItem(timerKey(userId), JSON.stringify(t))
+    else localStorage.removeItem(timerKey(userId))
+  } catch {
+    // A phone with no localStorage cannot keep an offline timer; the error shows.
+    throw new Error('This phone cannot keep a timer without signal.')
+  }
 }
 
 function todayLocal(): string {
@@ -65,14 +117,23 @@ export default function PhaseBoard({ projectId, canManage, currentUserId }: Prop
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [gate, setGate] = useState<Gate | null>(null)
+  const online = useOnline()
+  const snap = useSyncQueue()
+  const [localTimer, setLocalTimer] = useState<LocalTimer | null>(null)
+
+  useEffect(() => {
+    if (currentUserId) setLocalTimer(readLocalTimer(currentUserId))
+  }, [currentUserId])
 
   const load = useCallback(async () => {
     try {
       const r = await call(`/api/project/${projectId}/phases`, { method: 'GET' })
       if (!r.ok) throw new Error((r.body.error as string) ?? 'Could not load phases.')
       const b = r.body as unknown as ProjectBoard
-      setSkewMs(new Date(b.serverNow).getTime() - Date.now())
+      // A copy saved earlier carries that moment's server clock: not a skew.
+      if (!r.cached) setSkewMs(new Date(b.serverNow).getTime() - Date.now())
       setBoard(b)
+      setError(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load phases.')
     }
@@ -89,7 +150,45 @@ export default function PhaseBoard({ projectId, canManage, currentUserId }: Prop
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [load])
 
-  const running = board?.running ?? null
+  const reload = useCallback(() => {
+    void load()
+  }, [load])
+  useLanded(projectId, reload)
+
+  const pendingHere = useMemo(
+    () => snap.items.filter((i) => i.projectId === projectId),
+    [snap.items, projectId],
+  )
+  const overlay = useMemo(() => pendingFieldValues(pendingHere, 'phase'), [pendingHere])
+  const pendingEntries = pendingHere.filter((i) => i.kind === 'time_entry')
+  const pendingStops = useMemo(
+    () =>
+      new Set(
+        snap.items
+          .filter((i) => i.kind === 'timer_stop')
+          .map((i) => String(i.request.body.entry_id)),
+      ),
+    [snap.items],
+  )
+  const serverRunning =
+    board?.running && !pendingStops.has(board.running.entry.id) ? board.running : null
+  const running: RunningTimer | null = useMemo(() => {
+    if (localTimer) {
+      return {
+        entry: {
+          id: localTimer.entryId,
+          phase_id: localTimer.phaseId,
+          started_at: localTimer.startedAt,
+          ended_at: null,
+        } as unknown as TimeEntry,
+        phaseName: localTimer.phaseName,
+        projectId: localTimer.projectId,
+        projectTitle: null,
+      }
+    }
+    return serverRunning
+  }, [localTimer, serverRunning])
+
   useEffect(() => {
     if (!running) return
     const t = setInterval(() => setNow(Date.now()), 1000)
@@ -106,6 +205,7 @@ export default function PhaseBoard({ projectId, canManage, currentUserId }: Prop
     path: string,
     method: string,
     body: Record<string, unknown>,
+    noSignal?: () => Promise<unknown>,
   ): Promise<boolean> {
     setBusy(key)
     setError(null)
@@ -116,7 +216,7 @@ export default function PhaseBoard({ projectId, canManage, currentUserId }: Prop
           unsigned: r.body.work_gate as UnsignedChangeOrder[],
           retry: async () => {
             setGate(null)
-            await gated(key, path, method, { ...body, work_gate_acknowledged: true })
+            await gated(key, path, method, { ...body, work_gate_acknowledged: true }, noSignal)
           },
         })
         return false
@@ -125,6 +225,11 @@ export default function PhaseBoard({ projectId, canManage, currentUserId }: Prop
       await load()
       return true
     } catch (err) {
+      // Signal dropped mid-tap: keep it on the phone instead.
+      if (noSignal && isNoSignal(err)) {
+        await noSignal()
+        return true
+      }
       setError(err instanceof Error ? err.message : 'That did not save.')
       return false
     } finally {
@@ -137,6 +242,7 @@ export default function PhaseBoard({ projectId, canManage, currentUserId }: Prop
     path: string,
     method: string,
     body?: unknown,
+    noSignal?: () => Promise<unknown>,
   ): Promise<boolean> {
     setBusy(key)
     setError(null)
@@ -146,6 +252,10 @@ export default function PhaseBoard({ projectId, canManage, currentUserId }: Prop
       await load()
       return true
     } catch (err) {
+      if (noSignal && isNoSignal(err)) {
+        await noSignal()
+        return true
+      }
       setError(err instanceof Error ? err.message : 'That did not save.')
       return false
     } finally {
@@ -154,21 +264,210 @@ export default function PhaseBoard({ projectId, canManage, currentUserId }: Prop
   }
 
   const serverNow = new Date(now + skewMs)
+  const nowIso = () => new Date(Date.now() + skewMs).toISOString()
+
+  // ---- offline (C17) --------------------------------------------------------
+
+  function needUser(): string {
+    if (!currentUserId) throw new Error('Sign in again to keep working offline.')
+    return currentUserId
+  }
+
+  async function finishLocal(t: LocalTimer, endedAt: string) {
+    const userId = needUser()
+    await enqueue({
+      kind: 'time_entry',
+      userId,
+      projectId: t.projectId,
+      label: `Hours · ${t.phaseName}`,
+      request: {
+        method: 'POST',
+        url: '/api/time-entry',
+        body: {
+          id: t.entryId,
+          phase_id: t.phaseId,
+          started_at: t.startedAt,
+          ended_at: endedAt,
+          source: 'timer',
+          created_offline: true,
+          work_gate_offline: true,
+        },
+      },
+    })
+    writeLocalTimer(userId, null)
+    setLocalTimer(null)
+  }
+
+  async function stopServerTimerOffline(r: RunningTimer, endedAt: string) {
+    await enqueue({
+      kind: 'timer_stop',
+      userId: needUser(),
+      projectId: r.projectId,
+      label: `Stop clock · ${r.phaseName ?? 'phase'}`,
+      request: {
+        method: 'DELETE',
+        url: '/api/time-entry/timer',
+        body: { entry_id: r.entry.id, ended_at: endedAt },
+      },
+    })
+  }
+
+  async function offline(fn: () => Promise<void>) {
+    setError(null)
+    try {
+      await fn()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'That could not be saved on this phone.')
+    }
+  }
+
+  const startOffline = (p: PhaseRow) =>
+    offline(async () => {
+      const userId = needUser()
+      const at = nowIso()
+      // Starting one stops whatever was running, at the same instant. Read
+      // from storage, not state: a tap a moment ago may have finished it.
+      const lt = readLocalTimer(userId)
+      if (lt) await finishLocal(lt, at)
+      else if (serverRunning) await stopServerTimerOffline(serverRunning, at)
+      const t: LocalTimer = {
+        entryId: crypto.randomUUID(),
+        phaseId: p.id,
+        phaseName: p.name,
+        projectId,
+        startedAt: at,
+      }
+      writeLocalTimer(userId, t)
+      setLocalTimer(t)
+    })
+
+  const stopOffline = () =>
+    offline(async () => {
+      const lt = readLocalTimer(needUser())
+      if (lt) await finishLocal(lt, nowIso())
+      else if (serverRunning) await stopServerTimerOffline(serverRunning, nowIso())
+    })
+
+  const queueField = (
+    p: PhaseRow,
+    field: 'status' | 'notes',
+    value: string | null,
+    label: string,
+  ) =>
+    enqueue({
+      kind: 'field_write',
+      userId: needUser(),
+      projectId,
+      label,
+      request: {
+        method: 'POST',
+        url: '/api/sync/field-write',
+        body: {
+          client_id: crypto.randomUUID(),
+          entity: 'phase',
+          entity_id: p.id,
+          field,
+          value,
+          changed_at: nowIso(),
+        },
+      },
+    })
+
+  const statusOffline = (p: PhaseRow, status: PhaseStatus) =>
+    offline(async () => {
+      const label = PHASE_STATUSES.find((x) => x.value === status)?.label ?? status
+      await queueField(p, 'status', status, `${p.name} → ${label}`)
+    })
+
+  const manualOffline = async (body: Record<string, unknown>): Promise<boolean> => {
+    try {
+      const phase = board?.phases.find((x) => x.id === body.phase_id)
+      await enqueue({
+        kind: 'time_entry',
+        userId: needUser(),
+        projectId,
+        label: `Hours by hand · ${phase?.name ?? 'phase'}`,
+        request: {
+          method: 'POST',
+          url: '/api/time-entry',
+          body: { ...body, source: 'manual', created_offline: true, work_gate_offline: true },
+        },
+      })
+      return true
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'That could not be saved on this phone.')
+      return false
+    }
+  }
+
+  async function saveCard(p: PhaseRow, patch: Record<string, unknown>): Promise<boolean> {
+    const notesOnly = async () => {
+      const notes = typeof patch.notes === 'string' && patch.notes.trim() ? patch.notes : null
+      if ((notes ?? null) !== (p.notes ?? null))
+        await queueField(p, 'notes', notes, `Notes · ${p.name}`)
+      const other =
+        (patch.name !== undefined && patch.name !== p.name) ||
+        (patch.scheduled_date !== undefined &&
+          (patch.scheduled_date ?? null) !== (p.scheduled_date ?? null)) ||
+        (patch.estimated_hours !== undefined &&
+          String(patch.estimated_hours ?? '') !== String(p.estimated_hours ?? ''))
+      if (other)
+        setError('Name, schedule and estimated hours need signal. Notes were kept on this phone.')
+      return true
+    }
+    if (!online) {
+      try {
+        return await notesOnly()
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'That could not be saved on this phone.')
+        return false
+      }
+    }
+    return plain(`save:${p.id}`, `/api/phase/${p.id}`, 'PATCH', patch, notesOnly)
+  }
 
   // Live actuals: the board's figures were computed at load; a running timer
   // on this project keeps counting here.
   const phases = useMemo(() => {
     if (!board) return []
-    return board.phases.map((p) => {
+    return board.phases.map((p0) => {
+      // Changes still waiting to sync show as they will be.
+      const o = overlay.get(p0.id)
+      const p = o
+        ? {
+            ...p0,
+            status: o.status !== undefined ? (o.status as PhaseStatus) : p0.status,
+            notes: o.notes !== undefined ? o.notes : p0.notes,
+          }
+        : p0
       if (!running || running.entry.phase_id !== p.id || !board) return p
-      const atLoad = elapsedMinutes(running.entry.started_at, new Date(board.serverNow))
+      // A server timer is already counted in the board's actuals up to load;
+      // a timer kept on the phone is not counted at all yet.
+      const counted = board.running?.entry.id === running.entry.id && !localTimer
+      const atLoad = counted
+        ? elapsedMinutes(running.entry.started_at, new Date(board.serverNow))
+        : 0
       const nowMin = elapsedMinutes(running.entry.started_at, serverNow)
       const est = p.variance.estimatedMinutes
       return { ...p, variance: computeVariance(est, p.variance.actualMinutes - atLoad + nowMin) }
     })
     // serverNow changes every tick; that is the point.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [board, running, now, skewMs])
+  }, [board, running, now, skewMs, overlay, localTimer])
+
+  async function start(p: PhaseRow) {
+    if (!online) return startOffline(p)
+    // A timer kept on the phone finishes first; then the server's starts.
+    if (localTimer) await offline(() => finishLocal(localTimer, nowIso()))
+    await gated(`start:${p.id}`, '/api/time-entry/timer', 'POST', { phase_id: p.id }, () =>
+      startOffline(p),
+    )
+  }
+
+  async function stop() {
+    if (localTimer || !online) return stopOffline()
+    await plain('stop', '/api/time-entry/timer', 'DELETE', undefined, () => stopOffline())
+  }
 
   if (!board) return <p className="settings-loading">{error ?? 'Loading phases...'}</p>
 
@@ -188,6 +487,7 @@ export default function PhaseBoard({ projectId, canManage, currentUserId }: Prop
           <div>
             <div className="ph-running-label">
               {runningHere ? 'Clock running' : 'Clock running on another project'}
+              {localTimer ? ' · on this phone, no signal when started' : ''}
             </div>
             <div className="ph-running-phase">
               {running.phaseName ?? 'Phase'}
@@ -206,10 +506,33 @@ export default function PhaseBoard({ projectId, canManage, currentUserId }: Prop
             type="button"
             className="ph-btn ph-btn--stop"
             disabled={busy !== null}
-            onClick={() => void plain('stop', '/api/time-entry/timer', 'DELETE')}
+            onClick={() => void stop()}
           >
             {busy === 'stop' ? 'Stopping…' : 'Stop'}
           </button>
+        </div>
+      )}
+
+      {(pendingEntries.length > 0 || localTimer) && (
+        <div className="offline-pending" data-testid="pending-hours">
+          <strong>On this phone, waiting to sync</strong>
+          <ul>
+            {pendingEntries.map((i) => (
+              <li key={i.id}>
+                {i.label}:{' '}
+                {new Date(String(i.request.body.started_at)).toLocaleTimeString([], {
+                  hour: 'numeric',
+                  minute: '2-digit',
+                })}
+                –
+                {new Date(String(i.request.body.ended_at)).toLocaleTimeString([], {
+                  hour: 'numeric',
+                  minute: '2-digit',
+                })}
+              </li>
+            ))}
+            {localTimer && <li>Clock on {localTimer.phaseName}: syncs when you stop it</li>}
+          </ul>
         </div>
       )}
 
@@ -231,14 +554,16 @@ export default function PhaseBoard({ projectId, canManage, currentUserId }: Prop
                   : null
               }
               busy={busy}
-              onStart={() =>
-                void gated(`start:${p.id}`, '/api/time-entry/timer', 'POST', { phase_id: p.id })
-              }
-              onStop={() => void plain('stop', '/api/time-entry/timer', 'DELETE')}
+              onStart={() => void start(p)}
+              onStop={() => void stop()}
               onStatus={(status) =>
-                void gated(`status:${p.id}`, `/api/phase/${p.id}`, 'PATCH', { status })
+                void (online
+                  ? gated(`status:${p.id}`, `/api/phase/${p.id}`, 'PATCH', { status }, () =>
+                      statusOffline(p, status),
+                    )
+                  : statusOffline(p, status))
               }
-              onSave={(patch) => plain(`save:${p.id}`, `/api/phase/${p.id}`, 'PATCH', patch)}
+              onSave={(patch) => saveCard(p, patch)}
               onDelete={() => void plain(`delete:${p.id}`, `/api/phase/${p.id}`, 'DELETE')}
             />
           ))}
@@ -250,7 +575,13 @@ export default function PhaseBoard({ projectId, canManage, currentUserId }: Prop
           phases={phases}
           serverNow={serverNow}
           busy={busy === 'manual'}
-          onSubmit={(body) => gated('manual', '/api/time-entry', 'POST', body)}
+          onSubmit={(body) => {
+            // The entry's own id makes a retry after a lost answer land once.
+            const withId = { ...body, id: crypto.randomUUID() }
+            return online
+              ? gated('manual', '/api/time-entry', 'POST', withId, () => manualOffline(withId))
+              : manualOffline(withId)
+          }}
         />
       )}
 
