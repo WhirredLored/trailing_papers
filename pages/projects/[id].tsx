@@ -272,9 +272,14 @@ function EstimatesTab({ projectId }: { projectId: string }) {
     <div className="settings-section">
       <div className="crm-section-header">
         <h2 className="settings-section-title">Estimates</h2>
-        <button type="button" className="btn-secondary" onClick={createEstimate} disabled={creating}>
-          {creating ? 'Starting...' : 'New estimate'}
-        </button>
+        <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <Link href={`/estimates/new?project_id=${projectId}`} className="btn-primary">
+            + Estimate wizard
+          </Link>
+          <button type="button" className="btn-secondary" onClick={createEstimate} disabled={creating}>
+            {creating ? 'Starting...' : 'Blank estimate'}
+          </button>
+        </div>
       </div>
 
       {error ? <p className="auth-error">{error}</p> : null}
