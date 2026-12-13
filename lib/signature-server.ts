@@ -141,7 +141,7 @@ export async function recordAuditEvent(db: Db, input: AuditInput): Promise<Table
       share_link_id: actor?.kind === 'client' ? actor.link.id : null,
       ip: input.access?.ip ?? null,
       user_agent: input.access?.userAgent ?? null,
-      detail: (input.detail ?? {}) as Json,
+      detail: (input.detail ?? {}) as NonNullable<Json>,
     })
     .select()
     .single()

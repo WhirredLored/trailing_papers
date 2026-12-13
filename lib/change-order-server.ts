@@ -808,7 +808,7 @@ export async function acknowledgeWorkGate(
           status: c.status,
           total_cents: c.total_cents,
         })),
-      } as unknown as Json,
+      } as unknown as NonNullable<Json>,
     })
     .select('id')
     .single()

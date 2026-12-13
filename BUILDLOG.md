@@ -1766,3 +1766,40 @@ the live isolation suite. The starter installer's live test (4) and price-range 
 **Needs a human:** use the wizards on the real phone. The starter prices are researched estimates,
 not quotes — check the items you use most against your supplier before sending an estimate. The
 setup prompt will show on Huestone until its address and phone are filled in.
+
+## C18 — project pipeline, dashboard, phase scheduling (2026-12-13)
+
+**Built:** a pipeline board (Lead → Estimating → Approved → Scheduled → In progress → Complete →
+Closed, plus Lost) whose cards offer, as buttons and as drop targets, only the moves the transition
+map allows. The map is one pure function (`lib/pipeline.ts`) mirrored in SQL; `transition_project()`
+is the only way status changes, and a trigger refuses any other write. Phase scheduling (start, end,
+people) with a week view and a "not scheduled yet" list. An owner dashboard on Home: on today, on the
+clock, waiting on the client (with days), who owes money (aging), over hours, and nudges (estimate
+unviewed 7+ days, change order unsigned while work goes on, invoice past due), each linking to its
+fix. Global search over clients, addresses, jobs and EST-/CO-/INV- numbers. Migration
+`20261213000000_workflow` applied to the live project.
+
+**Verified:**
+- Unit: transition map 11 tests, workflow functions 12 tests.
+- Live `test:pipeline` 14/14 on two seeded tenants: TypeScript and SQL agree on all 320 pair × fact
+  combinations; a signed-in user's direct status update is refused (42501), as is an insert into
+  approved; lead → approved refused without a signed estimate and allowed with one, with its audit
+  event; complete refused while a phase is open; closed is final; the service role's raw update is
+  refused too; another company's project 404s; every card's targets equal the map. Dashboard
+  figures equal the seeded rows (on today, on the clock, waiting days, aging total = sum of open
+  balances, over hours 60 min on a 1 h phase), all three nudges fire, and they go away when their
+  condition does. Tenant B sees none of A's rows; search finds by name, job, address and invoice
+  number, and nothing across companies. Teardown confirmed: 0 c18 companies, 0 users left.
+- That live test found a real bug before shipping: "on the clock" was always empty (an embed on a
+  column that references auth.users). Fixed, and the dashboard now throws on any failed query.
+- `test:isolation` 117 (was 110): phase_assignee cross-tenant reads, cross-company assignment and
+  removal refused, and project status cannot be written from the browser.
+- Browser, local production build, throwaway tenant (torn down clean), 20 checks: Pixel 7 — legal
+  move buttons only, a button move saves, scheduling a phase with a person shows in the week view
+  and unlocks "→ Scheduled", the dashboard lists it under On today, search finds client, job and
+  address; desktop window — drag to an illegal column does nothing, drag to a legal one saves; the
+  API returns 409 for lead → closed and 400 for a status PATCH. No page errors.
+- Gates: build, lint, typecheck pass; full suite 34 files / 717 tests.
+
+**Needs a human:** use the board and schedule on the real phone. Drag has only been driven in a
+headless desktop browser; on the phone, use the "→ Stage" buttons.

@@ -407,6 +407,11 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
         source: 'manual',
       })
       expect(teErr, `${label} time_entry insert: ${teErr?.message}`).toBeNull()
+      // C18. The phase's crew.
+      const { error: paErr } = await admin
+        .from('phase_assignee')
+        .insert({ phase_id: phase!.id, user_id: userId, company_id: companyId })
+      expect(paErr, `${label} phase_assignee insert: ${paErr?.message}`).toBeNull()
 
       // C16. A photo session on that phase, one photo, a checklist item and a
       // shared set holding the photo. No storage object: RLS on rows is what
@@ -1142,6 +1147,8 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
     ['photo_set_item', 'photo_set_id', () => [photoSetAId, photoSetBId]],
     // C17
     ['sync_receipt', 'entity_id', () => [phaseAId, phaseBId]],
+    // C18
+    ['phase_assignee', 'phase_id', () => [phaseAId, phaseBId]],
   ] as const) {
     describe(`${table} table — cross-tenant isolation`, () => {
       it(`user A can read company A ${table} rows`, async () => {
@@ -1200,6 +1207,59 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
         .eq('entity_id', phaseAId)
         .select('client_id')
       expect(del.error).not.toBeNull()
+    })
+  })
+
+  describe('phase assignees — company-bound', () => {
+    it("user A cannot put themselves on company B's phase", async () => {
+      const { error } = await clientA
+        .from('phase_assignee')
+        .insert({ phase_id: phaseBId, user_id: userAId, company_id: companyAId })
+      expect(error).not.toBeNull()
+      const { error: e2 } = await clientA
+        .from('phase_assignee')
+        .insert({ phase_id: phaseBId, user_id: userAId, company_id: companyBId })
+      expect(e2).not.toBeNull()
+    })
+
+    it("user A cannot assign company B's user to their own phase", async () => {
+      const { error } = await clientA
+        .from('phase_assignee')
+        .insert({ phase_id: phaseAId, user_id: userBId, company_id: companyAId })
+      expect(error).not.toBeNull()
+    })
+
+    it("user B cannot remove company A's assignee", async () => {
+      await clientB.from('phase_assignee').delete().eq('phase_id', phaseAId)
+      const { count } = await admin
+        .from('phase_assignee')
+        .select('phase_id', { count: 'exact', head: true })
+        .eq('phase_id', phaseAId)
+      expect(count).toBe(1)
+    })
+  })
+
+  describe('project status — pipeline only', () => {
+    it("user B cannot move company A's project, and user A cannot skip the pipeline", async () => {
+      const { data: ph } = await admin
+        .from('phase')
+        .select('project_id')
+        .eq('id', phaseAId)
+        .single()
+      const { data: before } = await admin
+        .from('project')
+        .select('status')
+        .eq('id', ph!.project_id)
+        .single()
+      await clientB.from('project').update({ status: 'lost' }).eq('id', ph!.project_id)
+      const own = await clientA.from('project').update({ status: 'lost' }).eq('id', ph!.project_id)
+      expect(own.error).not.toBeNull()
+      const { data: after } = await admin
+        .from('project')
+        .select('status')
+        .eq('id', ph!.project_id)
+        .single()
+      expect(after!.status).toBe(before!.status)
     })
   })
 

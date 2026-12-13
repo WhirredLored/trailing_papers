@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { getServiceRoleClient } from '@/lib/supabase-server'
 import { requireUser } from '@/lib/auth-server'
+import { INITIAL_STATUSES } from '@/lib/pipeline'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === 'GET') return getProjects(req, res)
@@ -37,6 +38,11 @@ async function createProject(req: NextApiRequest, res: NextApiResponse) {
 
   if (!property_id || !title) {
     return res.status(400).json({ error: 'property_id and title are required.' })
+  }
+  // A project is born a lead (or straight into estimating); every later status
+  // is earned through the pipeline (POST /api/project/[id]/transition).
+  if (status !== undefined && status !== null && !INITIAL_STATUSES.includes(status)) {
+    return res.status(400).json({ error: 'A new project starts as a lead or estimating.' })
   }
 
   const client = getServiceRoleClient()
