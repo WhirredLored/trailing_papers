@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { humanStatus } from '@/lib/labels'
 import Head from 'next/head'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
@@ -315,7 +316,9 @@ export default function ChangeOrderPage() {
           </Link>
           <h1 className="crm-title">
             Change Order #{co.number}{' '}
-            <span className={`est-status est-status--${co.status}`}>{co.status}</span>
+            <span className={`est-status est-status--${co.status}`}>
+              {humanStatus(co.status, 'document')}
+            </span>
           </h1>
           <p className="field-hint">
             Against estimate v{detail.baseEstimate.version} · {reasonLabel(co.reason)}

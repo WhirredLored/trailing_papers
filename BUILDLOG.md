@@ -1803,3 +1803,40 @@ fix. Global search over clients, addresses, jobs and EST-/CO-/INV- numbers. Migr
 
 **Needs a human:** use the board and schedule on the real phone. Drag has only been driven in a
 headless desktop browser; on the phone, use the "→ Stage" buttons.
+
+## Jobsite redesign and simplification pass (UX, not a spec)
+
+**Built:** The app restyled to the "Jobsite" direction the user picked from three mockups: dark
+background, one amber accent for actions, Barlow / Barlow Condensed self-hosted through next/font.
+Every colour in `globals.css` is now a CSS variable; client pages (`/v/…`) put `.theme-paper` on
+the whole frame and stay light. Four tabs (Today, Jobs, Money, More) with icons; a new More page holds
+the pricebook, phase lists, settings and Sign out. Today is the dashboard rebuilt: an amber "on the
+clock" card with Stop, "Needs you · N" rows each with one action, On today, Owed / Late tiles. The job
+page opens on a hub: status, client · address, Clock / Photo / Change, phase progress, then five tabs.
+Jobs now move through the pipeline by themselves (`autoMoves()` in `lib/pipeline.ts`,
+`advanceProject()` in `lib/workflow-server.ts`): a dated phase → Scheduled; a timer start or phase
+status change → In progress; the last phase done, or the clock that blocked it stopped → Complete.
+Each step goes through `canTransition()` and `transition_project()`, so it is audited. Lead, Lost and
+Closed stay manual. Status codes are shown as words (`lib/labels.ts`). A one-person company sees no
+"Who's on it" picker. Fixed along the way: link-buttons were amber text on amber (the global link
+colour now has zero specificity), and the phase board's running clock had kept a light style.
+
+**Verified:**
+- Unit: `autoMoves` 4 tests (every step it takes is one `canTransition` allows; it never enters
+  Lead, Lost or Closed); `humanStatus` 3 tests.
+- Browser, local production build, Pixel 7, throwaway solo tenant (torn down clean), 24 checks:
+  dark background and Barlow Condensed headings; four tabs; setup prompt; no people picker when
+  scheduling; dating a phase moved the job Approved → Scheduled; the hub's Clock started a timer on
+  the current phase and moved the job → In progress, and the chip updated without a reload; all five
+  job tabs fit; Today showed the running clock with dark text on amber and its Stop stopped the
+  timer; completing one of two phases left the job In progress, the second moved it → Complete; three
+  `project.status_changed` audit rows; amber link-buttons readable; client page light, frame
+  included, with no app tabs. No page errors. I looked at every screenshot; the first pass found the
+  four visual defects above, all fixed and re-checked.
+- Gates: build, lint, typecheck pass. Full suite run 1: 35 files / 724 tests passed. Run 2, after the
+  last UI fixes: 4 tests in `document-db` and `estimate-db` timed out at 5 s against the live
+  project; re-run alone, both files passed 32/32 and no fixtures were left. Those suites are untouched
+  by this change.
+
+**Needs a human:** look at it on the real phone, in daylight and indoors. Fonts and contrast have only
+been seen in headless Chromium.

@@ -1,162 +1,217 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/router'
 import { authHeaders } from '@/lib/supabase-browser'
 import { formatCents, type Cents } from '@/lib/money'
 import { localIsoDate, AGING_BUCKETS } from '@/lib/invoice'
 import type { Nudge, OverHoursItem, ScheduledPhase, WaitingItem } from '@/lib/workflow'
 
 /**
- * The owner's morning: what's on today, what's waiting on the client, who owes
- * money, what's over hours — and the nudges, each with the one action that
- * clears it. Every figure comes from GET /api/dashboard; nothing is computed here.
+ * Today, for the owner: your clock, what needs you (each with the one action
+ * that clears it), what's on, who owes you, what's waiting and what's over.
+ * Every figure comes from GET /api/dashboard; nothing is computed here but the
+ * running clock's minutes and the sum of the late aging buckets.
  */
 
-type AgingRow = {
-  buckets: Record<string, number>
-  totalCents: number
-  invoices: Array<{ id: string; number_text: string | null; client_name: string | null; balance_cents: number; daysPastDue: number }>
+type Clock = {
+  userId: string
+  userName: string
+  phaseName: string
+  projectId: string
+  projectTitle: string
+  startedAt: string
 }
 type Data = {
   today: string
   onToday: ScheduledPhase[]
-  onTheClock: Array<{ userName: string; phaseName: string; projectId: string; projectTitle: string; startedAt: string }>
+  onTheClock: Clock[]
   waiting: WaitingItem[]
-  aging: AgingRow
+  aging: { buckets: Record<string, number>; totalCents: number }
   overHours: OverHoursItem[]
   nudges: Nudge[]
-}
-
-const BUCKET_LABEL: Record<string, string> = {
-  current: 'Not yet due',
-  '1-30': '1–30 days late',
-  '31-60': '31–60 days late',
-  '60+': 'Over 60 days late',
 }
 
 function hours(min: number) {
   return `${(min / 60).toFixed(1)} h`
 }
 
-export default function Dashboard() {
+function elapsed(startedAt: string, now: number) {
+  const m = Math.max(0, Math.floor((now - new Date(startedAt).getTime()) / 60000))
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`
+}
+
+export default function Dashboard({ userId }: { userId: string | null }) {
+  const router = useRouter()
   const [d, setD] = useState<Data | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  const [stopping, setStopping] = useState(false)
 
-  useEffect(() => {
-    void (async () => {
-      const h = await authHeaders()
-      if (!h) return
-      const r = await fetch(`/api/dashboard?today=${localIsoDate()}`, { headers: h }).catch(() => null)
-      const b = r ? await r.json().catch(() => ({})) : {}
-      if (!r?.ok) {
-        setError(b.error ?? 'Could not load today’s summary. Check your signal.')
-        return
-      }
-      setD(b)
-    })()
+  const load = useCallback(async () => {
+    const h = await authHeaders()
+    if (!h) return
+    const r = await fetch(`/api/dashboard?today=${localIsoDate()}`, { headers: h }).catch(() => null)
+    const b = r ? await r.json().catch(() => ({})) : {}
+    if (!r?.ok) {
+      setError(b.error ?? 'Could not load today. Check your signal.')
+      return
+    }
+    setError(null)
+    setD(b)
   }, [])
 
-  if (error) return <p className="wiz-error">{error}</p>
+  useEffect(() => {
+    void load()
+    const t = setInterval(() => setNow(Date.now()), 20_000)
+    return () => clearInterval(t)
+  }, [load])
+
+  if (error && !d) return <p className="wiz-error">{error}</p>
   if (!d) return <p className="crm-empty">Loading today…</p>
+
+  const mine = d.onTheClock.find((c) => c.userId === userId) ?? null
+  const others = d.onTheClock.filter((c) => c.userId !== userId)
+  const late = AGING_BUCKETS.filter((b) => b !== 'current').reduce((s, b) => s + (d.aging.buckets[b] ?? 0), 0)
+
+  async function stop(c: Clock) {
+    // With no signal, the job's phase board stops it and queues the stop.
+    if (!navigator.onLine) return void router.push(`/projects/${c.projectId}`)
+    setStopping(true)
+    const h = await authHeaders()
+    const r = h ? await fetch('/api/time-entry/timer', { method: 'DELETE', headers: h }).catch(() => null) : null
+    setStopping(false)
+    if (!r?.ok) return void router.push(`/projects/${c.projectId}`)
+    await load()
+  }
 
   return (
     <div className="dash">
+      {mine ? (
+        <div className="dash-clock" data-clock="mine">
+          <Link href={`/projects/${mine.projectId}`} className="dash-clock-body">
+            <span className="dash-kicker">On the clock</span>
+            <span className="dash-clock-time">{elapsed(mine.startedAt, now)}</span>
+            <span className="dash-clock-what">
+              {mine.projectTitle} · {mine.phaseName}
+            </span>
+          </Link>
+          <button type="button" className="dash-clock-stop" onClick={() => void stop(mine)} disabled={stopping}>
+            {stopping ? '…' : 'Stop'}
+          </button>
+        </div>
+      ) : null}
+
       {d.nudges.length > 0 ? (
-        <section className="dash-card dash-card--nudges" aria-label="Needs attention">
-          <h2 className="dash-title">Needs attention</h2>
-          {d.nudges.map((n) => (
-            <div key={n.key} className={`dash-nudge dash-nudge--${n.kind}`} data-nudge={n.kind}>
-              <strong>{n.title}</strong>
-              <p>{n.detail}</p>
-              <Link href={n.href} className="dash-action">
-                {n.actionLabel} →
-              </Link>
-            </div>
-          ))}
+        <section aria-label="Needs you">
+          <h2 className="dash-title">Needs you · {d.nudges.length}</h2>
+          <div className="dash-list">
+            {d.nudges.map((n) => (
+              <div key={n.key} className="dash-item dash-item--nudge" data-nudge={n.kind}>
+                <div className="dash-item-main">
+                  <strong>{n.title}</strong>
+                  <span>{n.detail}</span>
+                </div>
+                <Link href={n.href} className="dash-action">
+                  {n.actionLabel}
+                </Link>
+              </div>
+            ))}
+          </div>
         </section>
       ) : null}
 
-      <section className="dash-card" aria-label="Today">
+      <section aria-label="On today">
         <h2 className="dash-title">On today</h2>
-        {d.onToday.length === 0 && d.onTheClock.length === 0 ? (
-          <p className="dash-empty">
-            Nothing scheduled. <Link href="/schedule">Open the schedule</Link>
-          </p>
-        ) : null}
-        {d.onToday.map((p) => (
-          <Link key={p.id} href={`/projects/${p.projectId}`} className="dash-row" data-today-phase={p.id}>
-            <span>
-              <strong>{p.projectTitle}</strong> · {p.name}
-            </span>
-            <span className="dash-sub">{p.assignees.map((a) => a.name).join(', ') || 'Nobody assigned'}</span>
-          </Link>
-        ))}
-        {d.onTheClock.map((t, i) => (
-          <Link key={i} href={`/projects/${t.projectId}`} className="dash-row">
-            <span>
-              ⏱ <strong>{t.userName}</strong> on {t.projectTitle} · {t.phaseName}
-            </span>
-          </Link>
-        ))}
-      </section>
-
-      <section className="dash-card" aria-label="Waiting on the client">
-        <h2 className="dash-title">Waiting on the client</h2>
-        {d.waiting.length === 0 ? <p className="dash-empty">Nothing unsigned.</p> : null}
-        {d.waiting.map((w) => (
-          <Link key={w.id} href={w.href} className="dash-row" data-waiting={w.id}>
-            <span>
-              <strong>{w.label}</strong>
-              <span className="dash-sub">
-                {w.clientName ?? '—'} · {w.projectTitle} · {formatCents(w.totalCents as Cents)}
-              </span>
-            </span>
-            <span className={`dash-days${w.daysWaiting >= 7 ? ' dash-days--late' : ''}`}>
-              {w.daysWaiting} day{w.daysWaiting === 1 ? '' : 's'}
-            </span>
-          </Link>
-        ))}
-      </section>
-
-      <section className="dash-card" aria-label="Who owes me money">
-        <h2 className="dash-title">
-          Who owes me money <span className="dash-total" data-aging-total={d.aging.totalCents}>{formatCents(d.aging.totalCents as Cents)}</span>
-        </h2>
-        <div className="dash-aging">
-          {AGING_BUCKETS.map((b) => (
-            <div key={b} className={`dash-bucket${b !== 'current' && (d.aging.buckets[b] ?? 0) > 0 ? ' dash-bucket--late' : ''}`}>
-              <span>{BUCKET_LABEL[b]}</span>
-              <strong data-bucket={b}>{formatCents((d.aging.buckets[b] ?? 0) as Cents)}</strong>
+        <div className="dash-list">
+          {d.onToday.length === 0 && others.length === 0 ? (
+            <div className="dash-item">
+              <span className="dash-empty">Nothing scheduled.</span>
+              <Link href="/schedule" className="dash-action">
+                Schedule
+              </Link>
             </div>
+          ) : null}
+          {d.onToday.map((p) => (
+            <Link key={p.id} href={`/projects/${p.projectId}`} className="dash-item" data-today-phase={p.id}>
+              <div className="dash-item-main">
+                <strong>{p.projectTitle}</strong>
+                <span>{p.name}</span>
+              </div>
+              {p.assignees.length > 0 ? (
+                <span className="dash-meta">{p.assignees.map((a) => a.name).join(', ')}</span>
+              ) : null}
+            </Link>
+          ))}
+          {others.map((t) => (
+            <Link key={`${t.userId}-${t.startedAt}`} href={`/projects/${t.projectId}`} className="dash-item">
+              <div className="dash-item-main">
+                <strong>{t.userName} is on the clock</strong>
+                <span>
+                  {t.projectTitle} · {t.phaseName}
+                </span>
+              </div>
+              <span className="dash-meta">{elapsed(t.startedAt, now)}</span>
+            </Link>
           ))}
         </div>
-        {d.aging.invoices.slice(0, 5).map((i) => (
-          <Link key={i.id} href={`/invoices/${i.id}`} className="dash-row">
-            <span>
-              <strong>{i.number_text}</strong> · {i.client_name ?? '—'}
-            </span>
-            <span className="dash-sub">
-              {formatCents(i.balance_cents as Cents)}
-              {i.daysPastDue > 0 ? ` · ${i.daysPastDue} days late` : ''}
-            </span>
-          </Link>
-        ))}
       </section>
 
-      <section className="dash-card" aria-label="Over hours">
-        <h2 className="dash-title">Over hours</h2>
-        {d.overHours.length === 0 ? <p className="dash-empty">Every phase is within its estimate.</p> : null}
-        {d.overHours.map((o) => (
-          <Link key={o.phaseId} href={`/projects/${o.projectId}`} className="dash-row" data-over={o.phaseId}>
-            <span>
-              <strong>{o.projectTitle}</strong> · {o.phaseName}
-              <span className="dash-sub">
-                {hours(o.actualMinutes)} of {hours(o.estimatedMinutes)}
-              </span>
-            </span>
-            <span className="dash-days dash-days--late">+{hours(o.overMinutes)}</span>
-          </Link>
-        ))}
-      </section>
+      <Link href="/invoices" className="dash-money" aria-label="Who owes me money">
+        <div className="dash-tile">
+          <span className="dash-kicker">Owed to you</span>
+          <strong className="dash-figure" data-aging-total={d.aging.totalCents}>
+            {formatCents(d.aging.totalCents as Cents)}
+          </strong>
+        </div>
+        <div className={`dash-tile${late > 0 ? ' dash-tile--late' : ''}`}>
+          <span className="dash-kicker">Late</span>
+          <strong className="dash-figure" data-late={late}>
+            {formatCents(late as Cents)}
+          </strong>
+        </div>
+      </Link>
+
+      {d.waiting.length > 0 ? (
+        <section aria-label="Waiting on the client">
+          <h2 className="dash-title">Waiting on the client</h2>
+          <div className="dash-list">
+            {d.waiting.map((w) => (
+              <Link key={w.id} href={w.href} className="dash-item" data-waiting={w.id}>
+                <div className="dash-item-main">
+                  <strong>{w.label}</strong>
+                  <span>
+                    {w.clientName ?? w.projectTitle} · {formatCents(w.totalCents as Cents)}
+                  </span>
+                </div>
+                <span className={`dash-meta${w.daysWaiting >= 7 ? ' dash-meta--late' : ''}`}>
+                  {w.daysWaiting} day{w.daysWaiting === 1 ? '' : 's'}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {d.overHours.length > 0 ? (
+        <section aria-label="Over hours">
+          <h2 className="dash-title">Over hours</h2>
+          <div className="dash-list">
+            {d.overHours.map((o) => (
+              <Link key={o.phaseId} href={`/projects/${o.projectId}`} className="dash-item" data-over={o.phaseId}>
+                <div className="dash-item-main">
+                  <strong>
+                    {o.projectTitle} · {o.phaseName}
+                  </strong>
+                  <span>
+                    {hours(o.actualMinutes)} of {hours(o.estimatedMinutes)}
+                  </span>
+                </div>
+                <span className="dash-meta dash-meta--late">+{hours(o.overMinutes)}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </div>
   )
 }

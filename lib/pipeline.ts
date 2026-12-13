@@ -118,6 +118,44 @@ export function legalTargets(from: ProjectStatus, facts: TransitionFacts): Proje
   return ALL_STATUSES.filter((to) => canTransition(from, to, facts).ok)
 }
 
+/**
+ * What happened on the job that can carry it along the pipeline by itself, so
+ * nobody has to drag a card to say what the app already knows.
+ *  - scheduled: a phase got a date        → approved becomes scheduled
+ *  - work:      a timer started, or a phase moved off "not started"
+ *                                          → approved / scheduled become in progress
+ *  - finished:  a phase was completed, or a timer stopped
+ *                                          → in progress becomes complete once
+ *                                            every phase is done and no clock runs
+ * Each step is taken only when canTransition() allows it, so an automatic move
+ * can never do what the board (and the database) would refuse. Lead, Lost and
+ * Closed are never entered automatically.
+ */
+export type PipelineEvent = 'scheduled' | 'work' | 'finished'
+
+export function autoMoves(from: ProjectStatus, event: PipelineEvent, facts: TransitionFacts): ProjectStatus[] {
+  const path: ProjectStatus[] = []
+  let at = from
+  const step = (to: ProjectStatus) => {
+    if (!canTransition(at, to, facts).ok) return false
+    path.push(to)
+    at = to
+    return true
+  }
+  if (event === 'scheduled') {
+    if (at === 'approved') step('scheduled')
+    return path
+  }
+  if (event === 'work') {
+    if (at === 'approved' || at === 'scheduled') step('in_progress')
+    return path
+  }
+  // finished: a job whose work got going without a timer still counts as started.
+  if (at === 'approved' || at === 'scheduled') step('in_progress')
+  if (at === 'in_progress') step('complete')
+  return path
+}
+
 /** Statuses a brand-new project may start in. */
 export const INITIAL_STATUSES: ProjectStatus[] = ['lead', 'estimating']
 

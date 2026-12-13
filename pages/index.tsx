@@ -1,40 +1,34 @@
 import { useEffect, useState } from 'react'
 import Head from 'next/head'
 import Link from 'next/link'
-import { useRouter } from 'next/router'
 import Shell from '@/components/Shell'
 import Dashboard from '@/components/Dashboard'
-import { authHeaders, currentAuth, getBrowserClient } from '@/lib/supabase-browser'
+import Icon from '@/components/Icon'
+import { authHeaders, currentAuth } from '@/lib/supabase-browser'
 
 /**
- * Home. Signed out: the way in. Signed in: the menu — a big New job button,
- * the owner's dashboard (owner/admin), every section, and a setup prompt until
- * the company profile is filled in.
+ * Today. Signed out: the way in. Signed in: the day — the owner's dashboard
+ * (owner/admin), a setup prompt until the company profile is filled in, and
+ * New job. Everything else lives behind the tab bar (Jobs, Money, More).
  */
-const SECTIONS: { href: string; label: string; hint: string }[] = [
-  { href: '/pipeline', label: 'Pipeline', hint: 'Every job by stage — move them along' },
-  { href: '/schedule', label: 'Schedule', hint: 'This week’s phases and who’s on them' },
-  { href: '/clients', label: 'Clients & jobs', hint: 'Clients, properties, projects, estimates' },
-  { href: '/invoices', label: 'Invoices', hint: 'Drafts, issued, paid' },
-  { href: '/catalog', label: 'Catalog', hint: 'Materials and labor prices' },
-  { href: '/assemblies', label: 'Assemblies', hint: 'Reusable estimate building blocks' },
-  { href: '/settings/phases', label: 'Phase templates', hint: 'Job sequences and shot lists' },
-  { href: '/settings/company', label: 'Company settings', hint: 'Letterhead, logo, payments' },
-  { href: '/setup', label: 'Setup wizard', hint: 'Company basics and starter pricebook' },
-]
-
 export default function Home() {
-  const router = useRouter()
   const [state, setState] = useState<'loading' | 'in' | 'out'>('loading')
   const [needsSetup, setNeedsSetup] = useState(false)
   const [isOffice, setIsOffice] = useState(false)
+  const [userId, setUserId] = useState<string | null>(null)
+  const [date, setDate] = useState('')
 
   useEffect(() => {
+    setDate(
+      new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }),
+    )
     let alive = true
     void currentAuth().then(async (a) => {
       if (!alive) return
       setState(a ? 'in' : 'out')
-      if (!a || a.role === 'crew') return
+      if (!a) return
+      setUserId(a.userId)
+      if (a.role === 'crew') return
       setIsOffice(true)
       // A company with no address or phone has never been set up: offer the wizard.
       const h = await authHeaders()
@@ -48,23 +42,43 @@ export default function Home() {
     }
   }, [])
 
-  async function signOut() {
-    await getBrowserClient().auth.signOut()
-    setState('out')
-    void router.replace('/auth/login')
+  const head = (
+    <Head>
+      <title>PaperTrail</title>
+      <meta name="description" content="Field-first contracting software." />
+      <meta name="viewport" content="width=device-width, initial-scale=1" />
+    </Head>
+  )
+
+  if (state === 'out') {
+    return (
+      <>
+        {head}
+        <Shell
+          title="PaperTrail"
+          subtitle="Field-first contracting software. Estimate, sign, document, invoice, get paid."
+        >
+          <div className="today-out">
+            <Link href="/auth/login" className="wiz-btn wiz-btn--next wiz-link">
+              Sign in
+            </Link>
+            <Link href="/auth/signup" className="auth-link">
+              Create an account
+            </Link>
+          </div>
+        </Shell>
+      </>
+    )
   }
 
   return (
     <>
-      <Head>
-        <title>PaperTrail</title>
-        <meta name="description" content="Field-first contracting software." />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-      </Head>
-      <Shell
-        title="PaperTrail"
-        subtitle="Field-first contracting software. Estimate, sign, document, invoice, get paid."
-      >
+      {head}
+      <div className="today">
+        <header className="today-head">
+          <span className="today-date">{date}</span>
+          <h1 className="today-title">Today</h1>
+        </header>
         {state === 'in' ? (
           <>
             {needsSetup ? (
@@ -73,33 +87,24 @@ export default function Home() {
                 <span>Company details and a starter pricebook — about two minutes.</span>
               </Link>
             ) : null}
-            <Link href="/jobs/new" className="wiz-btn wiz-btn--next wiz-link home-new">
-              + New job
+            {isOffice ? (
+              <Dashboard userId={userId} />
+            ) : (
+              <Link href="/pipeline" className="dash-item">
+                <div className="dash-item-main">
+                  <strong>Your jobs</strong>
+                  <span>Open a job to clock in, take photos or log a change.</span>
+                </div>
+                <Icon name="chevron" size={20} />
+              </Link>
+            )}
+            <Link href="/jobs/new" className="today-new">
+              <Icon name="plus" size={22} strokeWidth={2.6} />
+              New job
             </Link>
-            {isOffice ? <Dashboard /> : null}
-            <nav className="home-menu" aria-label="Sections">
-              {SECTIONS.map((s) => (
-                <Link key={s.href} href={s.href} className="home-tile">
-                  <span className="home-tile-label">{s.label}</span>
-                  <span className="home-tile-hint">{s.hint}</span>
-                </Link>
-              ))}
-            </nav>
-            <button type="button" className="home-signout" onClick={() => void signOut()}>
-              Sign out
-            </button>
           </>
-        ) : state === 'out' ? (
-          <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1rem' }}>
-            <Link href="/auth/login" className="auth-link">
-              Sign in →
-            </Link>
-            <Link href="/auth/signup" className="auth-link">
-              Create account →
-            </Link>
-          </div>
         ) : null}
-      </Shell>
+      </div>
     </>
   )
 }

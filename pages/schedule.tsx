@@ -31,6 +31,8 @@ export default function SchedulePage() {
   const router = useRouter()
   const [anchor, setAnchor] = useState<string>(() => localIsoDate())
   const [week, setWeek] = useState<Week | null>(null)
+  // A one-person company has nobody to assign: hide the people picker and labels.
+  const solo = (week?.team.length ?? 0) <= 1
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<ScheduledPhase | null>(null)
   const [start, setStart] = useState('')
@@ -137,9 +139,11 @@ export default function SchedulePage() {
                       >
                         <strong>{p.projectTitle}</strong>
                         <span>{p.name}</span>
-                        <span className="sch-people">
-                          {p.assignees.length ? p.assignees.map((a) => a.name).join(', ') : 'Nobody assigned'}
-                        </span>
+                        {solo ? null : (
+                          <span className="sch-people">
+                            {p.assignees.length ? p.assignees.map((a) => a.name).join(', ') : 'Nobody assigned'}
+                          </span>
+                        )}
                       </button>
                     ))}
                   </li>
@@ -176,8 +180,8 @@ export default function SchedulePage() {
                 Through (optional, for multi-day phases)
               </label>
               <input id="sch-end" type="date" className="field-input" value={end} min={start} onChange={(e) => setEnd(e.target.value)} />
-              <p className="field-label">Who’s on it</p>
-              {week?.team.map((t) => (
+              {solo ? null : <p className="field-label">Who’s on it</p>}
+              {solo ? null : week?.team.map((t) => (
                 <label key={t.id} className="sch-person">
                   <input
                     type="checkbox"

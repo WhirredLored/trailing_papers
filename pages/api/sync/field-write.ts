@@ -3,6 +3,7 @@ import { getServiceRoleClient } from '@/lib/supabase-server'
 import { requireUser } from '@/lib/auth-server'
 import { passWorkGate } from '@/lib/phase-server'
 import { applyFieldWrite, fieldWriteProject, parseFieldWrite } from '@/lib/sync-server'
+import { advanceProject } from '@/lib/workflow-server'
 
 /**
  * POST { client_id, entity: 'phase'|'photo_session', entity_id, field, value,
@@ -60,5 +61,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const out = await applyFieldWrite(db, { companyId: caller.companyId, actorId: caller.id, write })
   if (!out.ok) return res.status(out.status).json({ error: out.error })
+  // A phase status that synced late still carries the job along the pipeline.
+  if (
+    write.entity === 'phase' &&
+    write.field === 'status' &&
+    out.result.outcome === 'applied' &&
+    !out.result.duplicate &&
+    (write.value === 'in_progress' || write.value === 'complete' || write.value === 'blocked')
+  ) {
+    await advanceProject(db, {
+      companyId: caller.companyId,
+      projectId,
+      event: write.value === 'complete' ? 'finished' : 'work',
+      actorId: caller.id,
+    })
+  }
   return res.status(200).json(out.result)
 }

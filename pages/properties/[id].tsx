@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, type FormEvent } from 'react'
+import { humanStatus } from '@/lib/labels'
 import Head from 'next/head'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
@@ -157,7 +158,7 @@ export default function PropertyDetailPage() {
                 {projects.map((p) => (
                   <Link href={`/projects/${p.id}`} key={p.id} className="crm-list-item">
                     <div className="crm-list-title">{p.title}</div>
-                    <div className="crm-list-subtitle">Status: {p.status}</div>
+                    <div className="crm-list-subtitle">{humanStatus(p.status)}</div>
                   </Link>
                 ))}
                 {projects.length === 0 && <p className="field-hint">No projects yet.</p>}
