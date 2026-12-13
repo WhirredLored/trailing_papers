@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { humanStatus } from '@/lib/labels'
 import { useRouter } from 'next/router'
 import { useCallback, useEffect, useState } from 'react'
 import type { Tables } from '@/types/db'
@@ -335,7 +336,7 @@ export default function InvoicesPanel({
               </span>
               <span className="crm-list-subtitle">
                 <span className={`est-status est-status--${inv.status}`}>
-                  {inv.status.replace('_', ' ')}
+                  {humanStatus(inv.status)}
                 </span>
                 {inv.kind !== 'credit_note' && inv.status !== 'draft' && inv.status !== 'void'
                   ? ` · balance ${formatCents(inv.balance_cents ?? 0)}${inv.due_date ? ` · due ${inv.due_date}` : ''}`

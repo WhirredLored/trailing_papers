@@ -9,6 +9,7 @@ import {
   passWorkGate,
   updatePhase,
 } from '@/lib/phase-server'
+import { advanceProject } from '@/lib/workflow-server'
 
 /**
  * PATCH  — crew may change status and notes; owner/admin anything. A status
@@ -48,5 +49,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
   const out = await updatePhase(db, { companyId: caller.companyId, phase, patch })
   if (!out.ok) return res.status(out.status).json({ error: out.error })
+  if (patch.status && patch.status !== phase.status && patch.status !== 'not_started') {
+    await advanceProject(db, {
+      companyId: caller.companyId,
+      projectId: phase.project_id,
+      event: patch.status === 'complete' ? 'finished' : 'work',
+      actorId: caller.id,
+    })
+  }
   return res.status(200).json({ phase: out.phase })
 }

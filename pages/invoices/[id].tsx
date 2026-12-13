@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { humanStatus } from '@/lib/labels'
 import Head from 'next/head'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
@@ -181,7 +182,7 @@ export default function InvoicePage() {
           <h1 className="crm-title">
             {inv.number_text ?? 'Draft'}{' '}
             <span className={`est-status est-status--${inv.status}`}>
-              {inv.status.replace('_', ' ')}
+              {humanStatus(inv.status)}
             </span>
           </h1>
           <p className="field-hint">
@@ -417,7 +418,7 @@ export default function InvoicePage() {
             {d.creditNotes.map((c) => (
               <p key={c.id}>
                 <Link href={`/invoices/${c.id}`}>{c.number_text ?? 'Draft credit note'}</Link> ·{' '}
-                {formatCents(c.total_cents)} · {c.status}
+                {formatCents(c.total_cents)} · {humanStatus(c.status, 'document')}
               </p>
             ))}
           </section>

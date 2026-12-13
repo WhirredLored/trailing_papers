@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { authHeaders } from '@/lib/supabase-browser'
 import {
   PHASE_STATUSES,
@@ -44,6 +44,9 @@ interface Props {
   projectId: string
   canManage: boolean
   currentUserId: string | null
+  /** The job page's Clock in button: start this phase's timer once the board loads. */
+  autoStartPhaseId?: string | null
+  onAutoStartDone?: () => void
 }
 
 export interface Gate {
@@ -110,7 +113,13 @@ function todayLocal(): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
-export default function PhaseBoard({ projectId, canManage, currentUserId }: Props) {
+export default function PhaseBoard({
+  projectId,
+  canManage,
+  currentUserId,
+  autoStartPhaseId,
+  onAutoStartDone,
+}: Props) {
   const [board, setBoard] = useState<ProjectBoard | null>(null)
   const [skewMs, setSkewMs] = useState(0)
   const [now, setNow] = useState(() => Date.now())
@@ -223,6 +232,8 @@ export default function PhaseBoard({ projectId, canManage, currentUserId }: Prop
       }
       if (!r.ok) throw new Error((r.body.error as string) ?? 'That did not save.')
       await load()
+      // Saved work can move the job along the pipeline: let the job page refresh.
+      window.dispatchEvent(new Event('pt-timer-changed'))
       return true
     } catch (err) {
       // Signal dropped mid-tap: keep it on the phone instead.
@@ -462,12 +473,28 @@ export default function PhaseBoard({ projectId, canManage, currentUserId }: Prop
     await gated(`start:${p.id}`, '/api/time-entry/timer', 'POST', { phase_id: p.id }, () =>
       startOffline(p),
     )
+    window.dispatchEvent(new Event('pt-timer-changed'))
   }
 
   async function stop() {
     if (localTimer || !online) return stopOffline()
     await plain('stop', '/api/time-entry/timer', 'DELETE', undefined, () => stopOffline())
+    window.dispatchEvent(new Event('pt-timer-changed'))
   }
+
+  // The job page asked for a timer: start it through the same path as the
+  // phase's own button (work gate, offline queue and all), exactly once.
+  const autoStarted = useRef<string | null>(null)
+  useEffect(() => {
+    if (!board || !autoStartPhaseId || autoStarted.current === autoStartPhaseId) return
+    autoStarted.current = autoStartPhaseId
+    const p = phases.find((x) => x.id === autoStartPhaseId)
+    const already = running && running.entry.phase_id === autoStartPhaseId
+    if (p && !already) void start(p)
+    onAutoStartDone?.()
+    // start() is recreated each render; the ref makes this run once per request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [board, autoStartPhaseId])
 
   if (!board) return <p className="settings-loading">{error ?? 'Loading phases...'}</p>
 

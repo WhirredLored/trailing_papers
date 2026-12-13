@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { humanStatus } from '@/lib/labels'
 import Head from 'next/head'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
@@ -11,7 +12,7 @@ import WorkGateBanner, { type UnsignedChangeOrder } from '@/components/WorkGateB
 import InvoicesPanel from '@/components/InvoicesPanel'
 import PhaseBoard from '@/components/PhaseBoard'
 import PhotoBoard from '@/components/PhotoBoard'
-import OfflineSave from '@/components/OfflineSave'
+import JobHub from '@/components/JobHub'
 
 type EstimateSummary = Pick<
   Tables<'estimate'>,
@@ -27,6 +28,15 @@ type ProjectDetail = Tables<'project'> & {
     | null
 }
 
+type TabKey = 'overview' | 'phases' | 'estimate' | 'photos' | 'money'
+const TABS: { key: TabKey; label: string }[] = [
+  { key: 'phases', label: 'Phases' },
+  { key: 'photos', label: 'Photos' },
+  { key: 'estimate', label: 'Estimate' },
+  { key: 'money', label: 'Money' },
+  { key: 'overview', label: 'Details' },
+]
+
 export default function ProjectDetailPage() {
   const router = useRouter()
   const { id } = router.query
@@ -39,6 +49,7 @@ export default function ProjectDetailPage() {
   const [activeTab, setActiveTab] = useState<
     'overview' | 'phases' | 'estimate' | 'photos' | 'money'
   >('phases')
+  const [autoStartPhaseId, setAutoStartPhaseId] = useState<string | null>(null)
 
   const fetchProject = useCallback(async () => {
     // C17: falls back to the last-known session with no signal, so a project
@@ -62,6 +73,14 @@ export default function ProjectDetailPage() {
   useEffect(() => {
     if (id) fetchProject()
   }, [id, fetchProject])
+
+  // Clocking in or finishing a phase can move the job along the pipeline by
+  // itself (Scheduled → In progress → Complete): re-read its status.
+  useEffect(() => {
+    const refresh = () => void fetchProject()
+    window.addEventListener('pt-timer-changed', refresh)
+    return () => window.removeEventListener('pt-timer-changed', refresh)
+  }, [fetchProject])
 
   // C16: the photo capture screen returns here with ?tab=photos.
   useEffect(() => {
@@ -88,69 +107,30 @@ export default function ProjectDetailPage() {
       </Head>
 
       <main className="crm-shell">
-        <div className="crm-header">
-          <Link href={`/properties/${project.property_id}`} className="crm-back-link">
-            ← Back to Property
-          </Link>
-          <h1 className="crm-title">{project.title}</h1>
-          <p className="field-hint">
-            {project.property?.client?.name} · {project.property?.address_line1} · Status:{' '}
-            <strong>{project.status}</strong>
-          </p>
-          <OfflineSave projectId={project.id} title={project.title} />
-        </div>
+        <JobHub
+          project={project}
+          onClock={(phaseId) => {
+            setAutoStartPhaseId(phaseId)
+            setActiveTab('phases')
+          }}
+          onPhoto={() => setActiveTab('photos')}
+        />
 
-        {/* C12: the work gate, and the shortest path in the app. */}
+        {/* C12: the work gate. */}
         <WorkGateBanner projectId={project.id} context="project_view" />
-        <div className="co-quick-row">
-          <Link href={`/projects/${project.id}/capture`} className="btn-sign co-quick-btn">
-            + Quick change order
-          </Link>
-          <span className="field-hint">Photo, one line, rough amount — about 30 seconds.</span>
-        </div>
 
-        {/* Tab shell as requested in C04 */}
         <div className="tab-bar" role="tablist">
-          <button
-            role="tab"
-            aria-selected={activeTab === 'overview'}
-            className={`tab-btn${activeTab === 'overview' ? ' tab-btn--active' : ''}`}
-            onClick={() => setActiveTab('overview')}
-          >
-            Overview
-          </button>
-          <button
-            role="tab"
-            aria-selected={activeTab === 'phases'}
-            className={`tab-btn${activeTab === 'phases' ? ' tab-btn--active' : ''}`}
-            onClick={() => setActiveTab('phases')}
-          >
-            Phases &amp; hours
-          </button>
-          <button
-            role="tab"
-            aria-selected={activeTab === 'estimate'}
-            className={`tab-btn${activeTab === 'estimate' ? ' tab-btn--active' : ''}`}
-            onClick={() => setActiveTab('estimate')}
-          >
-            Estimate
-          </button>
-          <button
-            role="tab"
-            aria-selected={activeTab === 'photos'}
-            className={`tab-btn${activeTab === 'photos' ? ' tab-btn--active' : ''}`}
-            onClick={() => setActiveTab('photos')}
-          >
-            Photos
-          </button>
-          <button
-            role="tab"
-            aria-selected={activeTab === 'money'}
-            className={`tab-btn${activeTab === 'money' ? ' tab-btn--active' : ''}`}
-            onClick={() => setActiveTab('money')}
-          >
-            Money
-          </button>
+          {TABS.map((t) => (
+            <button
+              key={t.key}
+              role="tab"
+              aria-selected={activeTab === t.key}
+              className={`tab-btn${activeTab === t.key ? ' tab-btn--active' : ''}`}
+              onClick={() => setActiveTab(t.key)}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
 
         <div className="settings-container" style={{ margin: 0 }}>
@@ -171,14 +151,17 @@ export default function ProjectDetailPage() {
                   <strong>Target Date:</strong> {project.target_date || 'TBD'}
                 </div>
               </div>
-              <p className="field-hint" style={{ marginTop: '2rem' }}>
-                More fields will be added in future commits.
-              </p>
             </div>
           )}
 
           {activeTab === 'phases' && (
-            <PhaseBoard projectId={project.id} canManage={canManage} currentUserId={userId} />
+            <PhaseBoard
+              projectId={project.id}
+              canManage={canManage}
+              currentUserId={userId}
+              autoStartPhaseId={autoStartPhaseId}
+              onAutoStartDone={() => setAutoStartPhaseId(null)}
+            />
           )}
 
           {activeTab === 'estimate' && <EstimatesTab projectId={project.id} />}
@@ -295,7 +278,7 @@ function EstimatesTab({ projectId }: { projectId: string }) {
               </span>
               <span className="crm-list-subtitle">
                 <span className={`est-status est-status--${estimate.status}`}>
-                  {estimate.status}
+                  {humanStatus(estimate.status, 'document')}
                 </span>
                 {estimate.issued_at
                   ? ` - issued ${new Date(estimate.issued_at).toLocaleDateString()}`
@@ -418,7 +401,7 @@ function MoneyTab({ projectId }: { projectId: string }) {
                 {formatCents(co.total_cents)}
               </span>
               <span className="crm-list-subtitle">
-                <span className={`est-status est-status--${co.status}`}>{co.status}</span> · {reasonLabel(co.reason)}
+                <span className={`est-status est-status--${co.status}`}>{humanStatus(co.status, 'document')}</span> · {reasonLabel(co.reason)}
                 {co.captured_via === 'fast_capture' ? ' · quick capture' : ''}
               </span>
             </Link>

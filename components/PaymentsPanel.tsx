@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { humanStatus } from '@/lib/labels'
 import type { Tables } from '@/types/db'
 import { authHeaders } from '@/lib/supabase-browser'
 import { formatCents, parseCents } from '@/lib/money'
@@ -105,7 +106,7 @@ export default function PaymentsPanel({
                     <span
                       className={`est-status est-status--${p.status === 'succeeded' ? 'paid' : p.status === 'pending' ? 'partially_paid' : 'void'}`}
                     >
-                      {p.status}
+                      {humanStatus(p.status)}
                     </span>
                     {p.reference ? ` · ${p.reference}` : ''}
                     <div className="field-hint">
@@ -120,7 +121,7 @@ export default function PaymentsPanel({
                     </div>
                     {p.refunds.map((r) => (
                       <div key={r.id} className="field-hint">
-                        Refund {formatCents(r.amount_cents)} ({r.status}) — {r.reason}
+                        Refund {formatCents(r.amount_cents)} ({humanStatus(r.status)}) — {r.reason}
                       </div>
                     ))}
                     {canManage &&

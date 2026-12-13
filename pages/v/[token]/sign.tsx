@@ -493,7 +493,7 @@ function Shell({
   children: React.ReactNode
 }) {
   return (
-    <div className="share-view-wrapper">
+    <div className="share-view-wrapper theme-paper">
       <Head>
         <title>{`${title}${companyName ? ` — ${companyName}` : ''}`}</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />

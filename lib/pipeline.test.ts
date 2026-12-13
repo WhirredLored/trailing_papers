@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   ALL_STATUSES,
+  autoMoves,
   canTransition,
   legalTargets,
   type ProjectStatus,
@@ -95,6 +96,50 @@ describe('canTransition', () => {
         for (const f of [none, all]) {
           const v = canTransition(from, to, f)
           if (!v.ok) expect(v.reason.length).toBeGreaterThan(3)
+        }
+  })
+})
+
+describe('autoMoves', () => {
+  const done = { ...none, hasApprovedEstimate: true, hasScheduledPhase: true }
+  const open = { ...done, hasOpenPhase: true }
+
+  it('a dated phase schedules an approved job, and nothing else', () => {
+    expect(autoMoves('approved', 'scheduled', open)).toEqual(['scheduled'])
+    expect(autoMoves('approved', 'scheduled', none)).toEqual([])
+    for (const s of ALL_STATUSES.filter((x) => x !== 'approved'))
+      expect(autoMoves(s, 'scheduled', open)).toEqual([])
+  })
+
+  it('work starts an approved or scheduled job, never a lead', () => {
+    expect(autoMoves('approved', 'work', open)).toEqual(['in_progress'])
+    expect(autoMoves('scheduled', 'work', open)).toEqual(['in_progress'])
+    for (const s of ['lead', 'estimating', 'in_progress', 'complete', 'closed', 'lost'] as ProjectStatus[])
+      expect(autoMoves(s, 'work', all)).toEqual([])
+  })
+
+  it('finishing completes the job only when every phase is done and no clock runs', () => {
+    expect(autoMoves('in_progress', 'finished', done)).toEqual(['complete'])
+    expect(autoMoves('in_progress', 'finished', open)).toEqual([])
+    expect(autoMoves('in_progress', 'finished', { ...done, hasRunningTimer: true })).toEqual([])
+    expect(autoMoves('scheduled', 'finished', done)).toEqual(['in_progress', 'complete'])
+    expect(autoMoves('scheduled', 'finished', open)).toEqual(['in_progress'])
+  })
+
+  it('never closes, loses or reopens a job', () => {
+    for (const s of ALL_STATUSES)
+      for (const e of ['scheduled', 'work', 'finished'] as const)
+        for (const f of [none, all, done, open]) {
+          const path = autoMoves(s, e, f)
+          expect(path).not.toContain('closed')
+          expect(path).not.toContain('lost')
+          expect(path).not.toContain('lead')
+          // every step it takes is one the board would offer
+          let at = s
+          for (const to of path) {
+            expect(canTransition(at, to, f).ok).toBe(true)
+            at = to
+          }
         }
   })
 })

@@ -168,7 +168,7 @@ function PhotoSetView({ photoSet, token }: { photoSet: PublicPhotoSet; token: st
   const src = (id: string, size: 'thumb' | 'full') =>
     `/api/v/${encodeURIComponent(token)}/photo/${id}?size=${size}`
   return (
-    <div className="share-view-wrapper">
+    <div className="share-view-wrapper theme-paper">
       <Head>
         <title>{`${photoSet.title} — ${photoSet.companyName}`}</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -241,7 +241,7 @@ export default function ClientDocumentView(props: PageProps) {
           : 'This link is no longer active'
 
     return (
-      <div className="share-view-wrapper">
+      <div className="share-view-wrapper theme-paper">
         <Head>
           <title>{heading} — PaperTrail</title>
           <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -287,7 +287,7 @@ export default function ClientDocumentView(props: PageProps) {
   const signedUrl = `/api/v/${document.rawToken}/signed`
 
   return (
-    <div className="share-view-wrapper">
+    <div className="share-view-wrapper theme-paper">
       <Head>
         <title>
           {document.documentTitle} {document.documentNumber} — {document.letterhead.companyName}

@@ -9,6 +9,7 @@ import {
   stopTimer,
   stopTimerAt,
 } from '@/lib/phase-server'
+import { advanceProject } from '@/lib/workflow-server'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -53,10 +54,25 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       note,
     })
     if (!out.ok) return res.status(out.status).json({ error: out.error })
+    await advanceProject(db, {
+      companyId: caller.companyId,
+      projectId: phase.project_id,
+      event: 'work',
+      actorId: caller.id,
+    })
     return res
       .status(200)
       .json({ started: out.started, stopped: out.stopped, unchanged: out.unchanged })
   }
+
+  // A stopped clock may be the last thing keeping a finished job from Complete.
+  const finishedOn = (projectId: string) =>
+    advanceProject(db, {
+      companyId: caller.companyId,
+      projectId,
+      event: 'finished',
+      actorId: caller.id,
+    })
 
   if (req.method === 'DELETE') {
     const body = (req.body ?? {}) as { entry_id?: unknown; ended_at?: unknown }
@@ -72,10 +88,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         endedAt: body.ended_at,
       })
       if (!at.ok) return res.status(at.status).json({ error: at.error })
+      if (at.stopped) await finishedOn(at.stopped.project_id)
       return res.status(200).json({ stopped: at.stopped, already_stopped: at.alreadyStopped })
     }
     const out = await stopTimer(db, { companyId: caller.companyId, userId: caller.id })
     if (!out.ok) return res.status(out.status).json({ error: out.error })
+    if (out.stopped) await finishedOn(out.stopped.project_id)
     return res.status(200).json({ stopped: out.stopped })
   }
 

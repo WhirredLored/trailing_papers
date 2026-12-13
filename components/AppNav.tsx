@@ -2,18 +2,20 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { currentAuth } from '@/lib/supabase-browser'
+import Icon, { type IconName } from './Icon'
 
 /**
- * Navigation on every signed-in staff page: a top bar with Back and Home, and a
- * bottom tab bar sized for a gloved thumb. Hidden on sign-in pages and on the
- * client-facing share pages (/v/…), which must never show staff chrome.
+ * Navigation on every signed-in staff page: a top bar (Back, PaperTrail →
+ * Today, Search) and four tabs sized for a gloved thumb. Hidden on sign-in
+ * pages and on the client-facing share pages (/v/…), which must never show
+ * staff chrome.
  */
-const TABS: { href: string; label: string; icon: string; match: string[] }[] = [
-  { href: '/', label: 'Home', icon: '⌂', match: [] },
+const TABS: { href: string; label: string; icon: IconName; match: string[] }[] = [
+  { href: '/', label: 'Today', icon: 'today', match: [] },
   {
     href: '/pipeline',
     label: 'Jobs',
-    icon: '▤',
+    icon: 'jobs',
     match: [
       '/pipeline',
       '/schedule',
@@ -25,9 +27,13 @@ const TABS: { href: string; label: string; icon: string; match: string[] }[] = [
       '/change-orders',
     ],
   },
-  { href: '/catalog', label: 'Pricebook', icon: '$', match: ['/catalog', '/assemblies', '/pricebook'] },
-  { href: '/invoices', label: 'Invoices', icon: '✉', match: ['/invoices'] },
-  { href: '/settings/company', label: 'Settings', icon: '⚙', match: ['/settings'] },
+  { href: '/invoices', label: 'Money', icon: 'money', match: ['/invoices'] },
+  {
+    href: '/more',
+    label: 'More',
+    icon: 'more',
+    match: ['/more', '/catalog', '/assemblies', '/pricebook', '/settings', '/setup', '/search'],
+  },
 ]
 
 const ROOTS = new Set(TABS.map((t) => t.href))
@@ -84,14 +90,15 @@ export default function AppNav() {
           <span className="appnav-back appnav-back--placeholder" aria-hidden />
         ) : (
           <button type="button" className="appnav-back" onClick={back} aria-label="Back">
-            ‹ Back
+            <Icon name="back" size={20} />
+            Back
           </button>
         )}
         <Link href="/" className="appnav-brand">
           PaperTrail
         </Link>
         <Link href="/search" className="appnav-search" aria-label="Search">
-          ⌕ Search
+          <Icon name="search" size={22} />
         </Link>
       </header>
       <nav className="appnav-tabs" aria-label="Main">
@@ -102,9 +109,7 @@ export default function AppNav() {
             className={`appnav-tab${active === t.href ? ' appnav-tab--active' : ''}`}
             aria-current={active === t.href ? 'page' : undefined}
           >
-            <span className="appnav-icon" aria-hidden>
-              {t.icon}
-            </span>
+            <Icon name={t.icon} size={24} />
             <span className="appnav-label">{t.label}</span>
           </Link>
         ))}

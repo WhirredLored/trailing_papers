@@ -3,8 +3,10 @@ import type { Database } from '@/types/supabase'
 import { formatCents, type Cents } from '@/lib/money'
 import { companyAging } from '@/lib/invoice-server'
 import {
+  autoMoves,
   factsFromRow,
   legalTargets,
+  type PipelineEvent,
   isProjectStatus,
   type PipelineCard,
   type ProjectStatus,
@@ -90,6 +92,42 @@ export async function transitionProject(
   }
   const r = data as { from: ProjectStatus; to: ProjectStatus }
   return { ok: true, from: r.from, to: r.to }
+}
+
+/**
+ * Carry a project along the pipeline after something happened on it (see
+ * autoMoves). Best effort: the work that triggered it has already been saved,
+ * so a failure here is logged and swallowed rather than undoing or failing it.
+ * Each step goes through transition_project(), which re-checks the rules and
+ * writes the audit row, so an automatic move is recorded like a manual one.
+ */
+export async function advanceProject(
+  db: Db,
+  params: { companyId: string; projectId: string; event: PipelineEvent; actorId: string },
+): Promise<ProjectStatus[]> {
+  try {
+    const { data: p } = await db
+      .from('project')
+      .select('status')
+      .eq('id', params.projectId)
+      .eq('company_id', params.companyId)
+      .is('deleted_at', null)
+      .maybeSingle()
+    if (!p || !isProjectStatus(p.status)) return []
+    const { data: f, error } = await db.rpc('project_transition_facts', { p_project_id: params.projectId })
+    if (error) throw new Error(error.message)
+    const moves = autoMoves(p.status, params.event, factsFromRow((f ?? {}) as Record<string, unknown>))
+    const done: ProjectStatus[] = []
+    for (const to of moves) {
+      const r = await transitionProject(db, { ...params, to })
+      if (!r.ok) break
+      done.push(to)
+    }
+    return done
+  } catch (e) {
+    console.error('advanceProject', params.projectId, e)
+    return []
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -223,7 +261,7 @@ export async function schedulePhase(
 ): Promise<Outcome<object>> {
   const { data: phase } = await db
     .from('phase')
-    .select('id')
+    .select('id, project_id')
     .eq('id', params.phaseId)
     .eq('company_id', params.companyId)
     .is('deleted_at', null)
@@ -269,6 +307,14 @@ export async function schedulePhase(
     )
     if (error) return { ok: false, status: error.code === '23503' ? 400 : 500, error: error.message }
   }
+  if (params.patch.scheduledDate) {
+    await advanceProject(db, {
+      companyId: params.companyId,
+      projectId: phase.project_id,
+      event: 'scheduled',
+      actorId: params.actorId,
+    })
+  }
   return { ok: true }
 }
 
@@ -279,7 +325,7 @@ export async function schedulePhase(
 export interface Dashboard {
   today: string
   onToday: ScheduledPhase[]
-  onTheClock: Array<{ userName: string; phaseName: string; projectId: string; projectTitle: string; startedAt: string }>
+  onTheClock: Array<{ userId: string; userName: string; phaseName: string; projectId: string; projectTitle: string; startedAt: string }>
   waiting: WaitingItem[]
   aging: Awaited<ReturnType<typeof companyAging>>['company']
   agingByClient: Awaited<ReturnType<typeof companyAging>>['byClient']
@@ -474,6 +520,7 @@ export async function loadDashboard(
     today,
     onToday: onToday(scheduled, today),
     onTheClock: (timers.data ?? []).map((t) => ({
+      userId: t.user_id,
       userName: nameOf.get(t.user_id) || 'Someone',
       phaseName: (t.phase as unknown as { name: string } | null)?.name ?? '',
       projectId: t.project_id,
