@@ -3121,3 +3121,282 @@ html {
   padding: 0;
   min-width: 0;
 }
+
+/* ─── App navigation ─────────────────────────────────────────────────────── */
+
+.appnav-top {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0.25rem 0.5rem;
+  padding-top: calc(0.25rem + env(safe-area-inset-top));
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+}
+.appnav-back {
+  min-width: 5.5rem;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  background: none;
+  border: 0;
+  text-align: left;
+  color: #4f46e5;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.appnav-back--placeholder {
+  display: inline-block;
+}
+.appnav-brand {
+  font-weight: 700;
+  color: #0f172a;
+  text-decoration: none;
+}
+.appnav-tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: #ffffff;
+  border-top: 1px solid #e2e8f0;
+}
+.appnav-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  min-height: 3.5rem;
+  color: #64748b;
+  text-decoration: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.appnav-tab--active {
+  color: #4f46e5;
+}
+.appnav-icon {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+body.has-appnav {
+  padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+}
+body.has-appnav .sync-pill {
+  bottom: calc(4.5rem + env(safe-area-inset-bottom));
+}
+body.has-appnav .sync-panel {
+  bottom: calc(8rem + env(safe-area-inset-bottom));
+}
+
+/* ─── Wizards ────────────────────────────────────────────────────────────── */
+
+.wiz-shell {
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 1rem 1.1rem 2rem;
+}
+.wiz-kicker {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #4f46e5;
+  margin: 0;
+}
+.wiz-progress {
+  display: flex;
+  gap: 0.35rem;
+  margin: 0.6rem 0 0.3rem;
+}
+.wiz-dot {
+  flex: 1;
+  height: 0.3rem;
+  border-radius: 999px;
+  background: #e2e8f0;
+}
+.wiz-dot--done {
+  background: #a5b4fc;
+}
+.wiz-dot--on {
+  background: #4f46e5;
+}
+.wiz-count {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #64748b;
+}
+.wiz-title {
+  margin: 0.4rem 0 0.2rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.wiz-hint {
+  margin: 0;
+  color: #64748b;
+}
+.wiz-body {
+  margin-top: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.wiz-body .field-input,
+.wiz-body select,
+.wiz-body textarea {
+  font-size: 1.05rem;
+  min-height: 3rem;
+}
+.wiz-actions {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+.wiz-btn {
+  min-height: 3.25rem;
+  border-radius: 0.75rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.wiz-btn--back {
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+}
+.wiz-btn--next {
+  background: #4f46e5;
+  border: 0;
+  color: #fff;
+}
+.wiz-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.wiz-blocker {
+  margin: 0.5rem 0 0;
+  font-size: 0.85rem;
+  color: #64748b;
+  text-align: right;
+}
+.wiz-error {
+  margin: 1rem 0 0;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+.wiz-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.85rem 1rem;
+  border: 2px solid #e2e8f0;
+  border-radius: 0.75rem;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+.wiz-choice--on {
+  border-color: #4f46e5;
+  background: #eef2ff;
+}
+.wiz-choice-title {
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: #0f172a;
+}
+.wiz-choice-detail {
+  font-size: 0.85rem;
+  color: #64748b;
+}
+.wiz-or {
+  margin: 0.25rem 0;
+  text-align: center;
+  font-size: 0.85rem;
+  color: #94a3b8;
+}
+.wiz-summary {
+  display: grid;
+  gap: 0.6rem;
+  padding: 1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  background: #fff;
+}
+.wiz-summary dt {
+  font-size: 0.8rem;
+  color: #64748b;
+}
+.wiz-summary dd {
+  margin: 0;
+  font-weight: 600;
+}
+.wiz-done {
+  display: grid;
+  gap: 0.75rem;
+}
+.wiz-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+.home-new {
+  margin-bottom: 1rem;
+}
+
+/* Home: setup prompt */
+.home-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 1rem;
+  padding: 1rem 1.1rem;
+  border: 2px solid #f59e0b;
+  border-radius: 14px;
+  background: #fffbeb;
+  color: #78350f;
+  text-decoration: none;
+}
+.home-setup strong {
+  font-size: 1.1rem;
+}
+
+/* Wizard: assembly component card */
+.wiz-part {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 0.75rem 0.9rem;
+  margin-bottom: 0.75rem;
+  background: #fff;
+}
+.wiz-part-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+.wiz-part-remove {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  font-size: 1.1rem;
+  color: #64748b;
+}

@@ -150,7 +150,8 @@ export default function CompanySettingsPage() {
       patch[k] = v === '' ? null : v
     }
     // Numeric conversions
-    if (patch.default_tax_bp !== null) patch.default_tax_bp = Number(patch.default_tax_bp)
+    // The field shows a percent (7.00); the column stores basis points (700).
+    if (patch.default_tax_bp !== null) patch.default_tax_bp = Math.round(Number(patch.default_tax_bp) * 100)
     if (patch.payment_terms_days !== null) patch.payment_terms_days = Number(patch.payment_terms_days)
     if (patch.deposit_pct !== null) patch.deposit_pct = Number(patch.deposit_pct)
 

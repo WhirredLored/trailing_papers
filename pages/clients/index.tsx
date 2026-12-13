@@ -100,7 +100,10 @@ export default function ClientsPage() {
       <main className="crm-shell">
         <div className="crm-header">
           <h1 className="crm-title">Clients</h1>
-          <button className="btn-primary" onClick={() => setShowCreate(!showCreate)}>
+          <Link href="/jobs/new" className="btn-primary" style={{ textDecoration: 'none' }}>
+            + New job
+          </Link>
+          <button className="btn-secondary" onClick={() => setShowCreate(!showCreate)}>
             {showCreate ? 'Cancel' : 'New Client'}
           </button>
         </div>

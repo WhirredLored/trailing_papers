@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, type FormEvent, type ChangeEvent } from 'react'
 import Head from 'next/head'
+import Link from 'next/link'
 import { getBrowserClient } from '@/lib/supabase-browser'
 import { formatCents } from '@/lib/money'
 
@@ -372,8 +373,14 @@ export default function CatalogPage() {
         <div className="crm-header">
           <h1 className="crm-title">Price Book</h1>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <button className="btn-primary" onClick={() => setShowCreate(!showCreate)}>
-              {showCreate ? 'Cancel' : 'Add Item'}
+            <Link href="/pricebook/new?type=item" className="btn-primary">
+              + Add item
+            </Link>
+            <Link href="/pricebook/new?type=assembly" className="btn-secondary">
+              + Assembly
+            </Link>
+            <button className="btn-secondary" onClick={() => setShowCreate(!showCreate)}>
+              {showCreate ? 'Cancel' : 'Quick add'}
             </button>
             <button className="btn-secondary" onClick={() => setShowReprice(!showReprice)}>
               Bulk Reprice
