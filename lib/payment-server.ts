@@ -206,7 +206,7 @@ export async function updateSurcharge(
     entity_id: params.companyId,
     action: 'payments.surcharge_changed',
     actor_user_id: params.actorId,
-    detail: { enabled: data.card_surcharge_enabled, bp: data.card_surcharge_bp } as Json,
+    detail: { enabled: data.card_surcharge_enabled, bp: data.card_surcharge_bp } as NonNullable<Json>,
   })
   return { ok: true, account: data }
 }
@@ -706,7 +706,7 @@ export async function refundPayment(
     entity_id: pay.id,
     action: 'payment.refund_requested',
     actor_user_id: params.actorId,
-    detail: { amount_cents: params.amountCents, reason } as Json,
+    detail: { amount_cents: params.amountCents, reason } as NonNullable<Json>,
   })
   return { ok: true, status: 'requested' }
 }
@@ -842,7 +842,7 @@ export async function issueReceipt(
       entity_id: document.id,
       action: `email.${result.status}`,
       actor_label: 'system',
-      detail: { recipients: to, kind: 'receipt', payment_id: pay.id } as Json,
+      detail: { recipients: to, kind: 'receipt', payment_id: pay.id } as NonNullable<Json>,
     })
   }
   return document

@@ -11,10 +11,19 @@ import { currentAuth } from '@/lib/supabase-browser'
 const TABS: { href: string; label: string; icon: string; match: string[] }[] = [
   { href: '/', label: 'Home', icon: '⌂', match: [] },
   {
-    href: '/clients',
+    href: '/pipeline',
     label: 'Jobs',
     icon: '▤',
-    match: ['/jobs', '/clients', '/properties', '/projects', '/estimates', '/change-orders'],
+    match: [
+      '/pipeline',
+      '/schedule',
+      '/jobs',
+      '/clients',
+      '/properties',
+      '/projects',
+      '/estimates',
+      '/change-orders',
+    ],
   },
   { href: '/catalog', label: 'Pricebook', icon: '$', match: ['/catalog', '/assemblies', '/pricebook'] },
   { href: '/invoices', label: 'Invoices', icon: '✉', match: ['/invoices'] },
@@ -81,7 +90,9 @@ export default function AppNav() {
         <Link href="/" className="appnav-brand">
           PaperTrail
         </Link>
-        <span className="appnav-back appnav-back--placeholder" aria-hidden />
+        <Link href="/search" className="appnav-search" aria-label="Search">
+          ⌕ Search
+        </Link>
       </header>
       <nav className="appnav-tabs" aria-label="Main">
         {TABS.map((t) => (
