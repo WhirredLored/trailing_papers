@@ -1148,6 +1148,81 @@ export type Database = {
           },
         ]
       }
+      evidence_packet: {
+        Row: {
+          as_of: string
+          company_id: string
+          created_at: string
+          created_by: string | null
+          document_id: string | null
+          from_date: string | null
+          id: string
+          include_internal: boolean
+          phase_id: string | null
+          project_id: string
+          scope: Database["public"]["Enums"]["packet_scope"]
+          to_date: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          as_of?: string
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          document_id?: string | null
+          from_date?: string | null
+          id?: string
+          include_internal?: boolean
+          phase_id?: string | null
+          project_id: string
+          scope?: Database["public"]["Enums"]["packet_scope"]
+          to_date?: string | null
+        }
+        Update: {
+          as_of?: string
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          document_id?: string | null
+          from_date?: string | null
+          id?: string
+          include_internal?: boolean
+          phase_id?: string | null
+          project_id?: string
+          scope?: Database["public"]["Enums"]["packet_scope"]
+          to_date?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "evidence_packet_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "evidence_packet_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "document"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "evidence_packet_phase_id_fkey"
+            columns: ["phase_id"]
+            isOneToOne: false
+            referencedRelation: "phase"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "evidence_packet_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "project"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invite_token: {
         Row: {
           company_id: string
@@ -3425,6 +3500,10 @@ export type Database = {
       purge_change_order: { Args: { p_id: string }; Returns: number }
       purge_company_audit: { Args: { p_company_id: string }; Returns: number }
       purge_document: { Args: { p_document_id: string }; Returns: number }
+      purge_evidence_packets: {
+        Args: { p_project_id: string }
+        Returns: number
+      }
       purge_invoice: { Args: { p_id: string }; Returns: number }
       purge_project_phases: { Args: { p_project_id: string }; Returns: number }
       purge_project_photos: { Args: { p_project_id: string }; Returns: number }
@@ -3857,6 +3936,7 @@ export type Database = {
         | "signed_copy"
         | "receipt"
         | "credit_note"
+        | "evidence_packet"
       estimate_detail_level: "itemized" | "summary"
       estimate_pricing_mode: "markup" | "margin"
       estimate_status:
@@ -3879,6 +3959,7 @@ export type Database = {
         | "paid"
         | "void"
         | "written_off"
+      packet_scope: "project" | "dates" | "phase"
       payment_method:
         | "card"
         | "ach"
@@ -4062,6 +4143,7 @@ export const Constants = {
         "signed_copy",
         "receipt",
         "credit_note",
+        "evidence_packet",
       ],
       estimate_detail_level: ["itemized", "summary"],
       estimate_pricing_mode: ["markup", "margin"],
@@ -4088,6 +4170,7 @@ export const Constants = {
         "void",
         "written_off",
       ],
+      packet_scope: ["project", "dates", "phase"],
       payment_method: [
         "card",
         "ach",

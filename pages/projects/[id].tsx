@@ -13,6 +13,7 @@ import InvoicesPanel from '@/components/InvoicesPanel'
 import PhaseBoard from '@/components/PhaseBoard'
 import PhotoBoard from '@/components/PhotoBoard'
 import JobHub from '@/components/JobHub'
+import EvidencePacketPanel from '@/components/EvidencePacketPanel'
 
 type EstimateSummary = Pick<
   Tables<'estimate'>,
@@ -153,6 +154,7 @@ export default function ProjectDetailPage() {
               </div>
             </div>
           )}
+          {activeTab === 'overview' && canManage && <EvidencePacketPanel projectId={project.id} />}
 
           {activeTab === 'phases' && (
             <PhaseBoard

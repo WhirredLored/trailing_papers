@@ -47,6 +47,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   if (error) return res.status(500).json({ error: error.message })
   if (!document) return res.status(404).json({ error: 'Document not found.' })
+  // C19: an evidence packet can carry costs and margins, and is the whole file
+  // on a job — owner/admin only, like the routes that make it.
+  if (document.kind === 'evidence_packet' && caller.role === 'crew') {
+    return res.status(404).json({ error: 'Document not found.' })
+  }
 
   // Tamper evidence, checked on the way out (Law 3 / Law 8). If the stored bytes
   // no longer hash to what was recorded at generation, something replaced the
