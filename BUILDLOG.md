@@ -1840,3 +1840,58 @@ colour now has zero specificity), and the phase board's running clock had kept a
 
 **Needs a human:** look at it on the real phone, in daylight and indoors. Fonts and contrast have only
 been seen in headless Chromium.
+
+## C19 — verifiable project evidence packet export (2026-12-14)
+
+**Built:** "Evidence packet" on a job's Details tab (owner/admin). It makes one PDF of the job's
+record: a cover page (letterhead, project, client, property, date range, client/internal mode, a
+contents list with page numbers), then contract history (every issued estimate version with
+superseded markers, every change order with its status, and the derivation of the current contract
+total), signature certificates with hashes, the payment ledger, the phase record (estimated vs actual
+hours, dates worked, time entries), the photo record (chronological, phase-labelled, captioned,
+thumbnails) and the access log (when the client opened and signed each document). Scope: the whole
+job, a date range or one phase. A client copy leaves out internal notes, costs, margins, payment
+fees, photo GPS and internal-only photos; ticking "Include internal" puts them in.
+
+Each packet is a `document` of kind `evidence_packet` (PKT-####) with its SHA-256, linked to an
+`evidence_packet` row (migrations `20261214000000`, `20261214000001`, both applied) that freezes its
+scope, mode and `as_of` instant. Nothing after `as_of` appears, and state is worked out from
+timestamps, so regenerating a packet reads the same records and gives the same bytes. "Check"
+compares the stored file with its hash and a fresh render with the stored file. "PDF + photos (ZIP)"
+adds the full-resolution photos and a manifest of SHA-256s, uploaded to a private `packet-exports`
+bucket and handed out as a 10-minute signed link. Packet rows can't be edited or deleted except
+through `purge_evidence_packets(project_id)`. Packet PDFs are now refused to crew on
+`/api/document/[id]`.
+
+**Verified:**
+- Unit (`lib/packet.test.ts`, 14): every section, in order; contract total = signed version +
+  approved change orders only (declined and post-cut-off excluded); ledger balance, hours and
+  variance; client copy contains none of 13 internal values while the internal record contains all
+  of them, asserted both on the model and on text decoded from the rendered PDF; date and phase
+  scopes; an earlier `as_of` hides later records; byte-identical regeneration; the cover's page
+  numbers; a real JPEG thumbnail embeds; ZIP CRC-32 and determinism. Python's `zipfile` read a
+  generated archive cleanly.
+- Live (`npm run test:packet`, 9, both tenants seeded): a fully exercised job (a signed estimate, a
+  signed change order, an invoice with a recorded check, two phases with time, a progress photo and
+  an internal-only issue photo, two link opens). The stored PDF's text has every section and the
+  right contract total, balance, hours, signature count, opens and photo count. Nothing from tenant B
+  and no internal field in the client copy; all of them in the internal record. Both packets
+  regenerate to the stored hash. Packet rows refuse update and delete (42501). The ZIP downloads with
+  3 entries and no hash mismatch. A phase packet covers that phase only. Another company's phase or
+  project is refused. Teardown left 0 companies, users, packets or export objects (checked after).
+- Isolation: `evidence_packet` added to the per-table cross-tenant checks, plus a check that an
+  authenticated user can't create, edit or delete a packet. `test:isolation` 1 file, 121 passed.
+- Browser, local production build, Pixel 7, throwaway tenant (torn down clean), 6 checks: the panel
+  on Details; the phase picker lists the job's phases; Make client packet downloads PKT-0001.pdf;
+  it is listed as a client copy; Check reports the stored file intact and the regeneration identical.
+- Looked at all nine pages of a rendered internal packet. That pass found that pdf-lib rejects a
+  valid JPEG whose bytes don't start at offset 0 of their buffer ("SOI not found"); the renderer now
+  copies image bytes first.
+- Gates: build, lint, typecheck pass. Full suite: 37 files, 750 of 751 tests passed. The one failure
+  was `document-db`'s concurrent-numbering test timing out at 5 s against the live project, the same
+  flake as in the last entry. Re-run alone, `test:documents` passed 12/12. Untouched by this change.
+
+**Needs a human:** open a real packet from a real job and read it. The live test's photos are tiny
+synthetic JPEGs, so a packet with many real phone photos has not been made. The PDF is served
+through a function response, which Vercel caps at 4.5 MB; a photo-heavy job could hit that (the ZIP
+path has no such cap). Times are printed in UTC.

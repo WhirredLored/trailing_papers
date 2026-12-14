@@ -73,6 +73,8 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
   let photoSessionBId: string
   let photoSetAId: string
   let photoSetBId: string
+  let packetAId: string
+  let packetBId: string
   const EMAIL_A = `test-isolation-a-${Date.now()}@papertrail.test`
   const EMAIL_B = `test-isolation-b-${Date.now()}@papertrail.test`
   const PASSWORD = 'Test1234!'
@@ -470,11 +472,20 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
       })
       expect(srErr, `${label} sync_receipt insert: ${srErr?.message}`).toBeNull()
 
+      // C19. An evidence packet on the project (its document is optional).
+      const { data: pkt, error: pktErr } = await admin
+        .from('evidence_packet')
+        .insert({ company_id: companyId, project_id: pj!.id, created_by: userId })
+        .select('id')
+        .single()
+      expect(pktErr, `${label} evidence_packet insert: ${pktErr?.message}`).toBeNull()
+
       if (label === 'A') {
         phaseAId = phase!.id
         templateAId = tpl!.id
         photoSessionAId = psess!.id
         photoSetAId = pset!.id
+        packetAId = pkt!.id
         documentAId = doc!.id
         shareLinkAId = link!.id
         signatureAId = sig!.id
@@ -486,6 +497,7 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
         templateBId = tpl!.id
         photoSessionBId = psess!.id
         photoSetBId = pset!.id
+        packetBId = pkt!.id
         documentBId = doc!.id
         shareLinkBId = link!.id
         signatureBId = sig!.id
@@ -553,6 +565,9 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
         .from('project')
         .select('id')
         .eq('company_id', companyId)
+      // C19: packets pin their project (and any packet document).
+      for (const p of projects ?? [])
+        await admin.rpc('purge_evidence_packets', { p_project_id: p.id })
       // C16: photos, sessions and sets pin the phase, so they go first.
       for (const p of projects ?? [])
         await admin.rpc('purge_project_photos', { p_project_id: p.id })
@@ -1149,6 +1164,8 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
     ['sync_receipt', 'entity_id', () => [phaseAId, phaseBId]],
     // C18
     ['phase_assignee', 'phase_id', () => [phaseAId, phaseBId]],
+    // C19
+    ['evidence_packet', 'id', () => [packetAId, packetBId]],
   ] as const) {
     describe(`${table} table — cross-tenant isolation`, () => {
       it(`user A can read company A ${table} rows`, async () => {
@@ -1207,6 +1224,31 @@ if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY) {
         .eq('entity_id', phaseAId)
         .select('client_id')
       expect(del.error).not.toBeNull()
+    })
+  })
+
+  describe('evidence packets — server only', () => {
+    it('an authenticated user cannot create, edit or delete a packet', async () => {
+      const { data: pj } = await clientA.from('project').select('id').limit(1).single()
+      const ins = await clientA
+        .from('evidence_packet')
+        .insert({ company_id: companyAId, project_id: pj!.id })
+        .select('id')
+      expect(ins.error).not.toBeNull()
+      const up = await clientA
+        .from('evidence_packet')
+        .update({ include_internal: true })
+        .eq('id', packetAId)
+        .select('id')
+      expect(up.data ?? []).toHaveLength(0)
+      const del = await clientA.from('evidence_packet').delete().eq('id', packetAId).select('id')
+      expect(del.data ?? []).toHaveLength(0)
+      const { data } = await admin
+        .from('evidence_packet')
+        .select('include_internal')
+        .eq('id', packetAId)
+        .single()
+      expect(data!.include_internal).toBe(false)
     })
   })
 

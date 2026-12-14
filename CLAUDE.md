@@ -129,7 +129,9 @@ a project's phases and time entries (they pin the project, and time entries pin 
 runs before `purge_project_phases` (sessions pin phases) and clears sets and their share links;
 remove the `project-photos` objects first, and delete `photo_checklist_item` before the company.
 C17's `purge_sync_receipts(company_id)` clears offline-sync receipts (append-only otherwise); run
-it before `purge_company_audit`. Never sign the demo tenant's real estimates to test —
+it before `purge_company_audit`. C19's `purge_evidence_packets(project_id)` runs first of all: it clears a
+project's packets and their PKT documents (remove the packet PDFs from `documents` and anything in
+`packet-exports` yourself). Never sign the demo tenant's real estimates to test —
 a signature cannot be deleted outside those purge paths; seed a throwaway tenant instead.
 
 **C09 has been driven in a browser** and Storage is exercised in both directions: a logo
